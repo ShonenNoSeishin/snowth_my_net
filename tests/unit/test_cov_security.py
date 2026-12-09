@@ -302,7 +302,7 @@ def test_the_audit_names_the_devices_that_answer_to_a_well_known_community(tmp_p
 
     asked = []
 
-    async def fake_probe(pool, target, candidates, params, probe_timeout, oids):
+    async def fake_probe(pool, target, candidates, params, probe_timeout, oids, optional=()):
         word = candidates[0].community.reveal()
         asked.append((target.host, word))
         result = credentials.ProbeResult()

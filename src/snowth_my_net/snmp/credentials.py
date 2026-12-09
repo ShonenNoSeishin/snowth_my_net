@@ -18,9 +18,12 @@ import ipaddress
 from dataclasses import dataclass, field
 
 from snowth_my_net.config.loader import ResolvedCredential
+from snowth_my_net.logs import get_logger
 from snowth_my_net.snmp.client import EnginePool, SnmpClient, SnmpError, SnmpParams, Value
 from snowth_my_net.snmp.target import Target
-from snowth_my_net.snmp.values import Oid
+from snowth_my_net.snmp.values import Oid, oid_str
+
+log = get_logger("snmp")
 
 
 def candidates_for(
@@ -65,6 +68,7 @@ class ProbeResult:
     credential: ResolvedCredential | None = None
     values: dict[Oid, Value] = field(default_factory=dict)
     attempts: list[tuple[str, str]] = field(default_factory=list)  # (credential, outcome)
+    optional_failed: list[tuple[str, str]] = field(default_factory=list)   # (oid, outcome)
 
     @property
     def ok(self) -> bool:
@@ -83,8 +87,14 @@ async def probe(
     params: SnmpParams,
     probe_timeout: float,
     oids: tuple[Oid, ...],
+    optional: tuple[Oid, ...] = (),
 ) -> ProbeResult:
-    """Try each candidate with one GET of ``oids``; stop at the first one that answers."""
+    """Try each candidate with one GET of ``oids``; stop at the first one that answers.
+
+    ``optional`` are asked afterwards, with the credential that answered: they never decide
+    whether the device answers. A group that is not answered is retried one OID at a time, and
+    each one that still is not is left out of ``values`` and named in ``optional_failed``.
+    """
     result = ProbeResult()
     probe_params = dataclasses.replace(params, timeout=probe_timeout, retries=0)
     for cred in candidates:
@@ -97,5 +107,24 @@ async def probe(
         result.attempts.append((cred.name, "ok"))
         result.credential = cred
         result.values = values
+        if optional:
+            await _ask_optional(client, target, optional, result)
         return result
     return result
+
+
+async def _ask_optional(client: SnmpClient, target: Target, optional: tuple[Oid, ...],
+                        result: ProbeResult) -> None:
+    try:
+        result.values.update(await client.get(list(optional)))
+        return
+    except SnmpError:
+        pass                                    # which of them does the agent not answer?
+    for oid in optional:
+        try:
+            result.values.update(await client.get([oid]))
+        except SnmpError as exc:
+            outcome = exc.kind if exc.kind == "timeout" else str(exc)
+            result.optional_failed.append((oid_str(oid), outcome))
+            log.warning("%s: optional OID %s not answered (%s); the device is identified "
+                        "without it", target, oid_str(oid), outcome)

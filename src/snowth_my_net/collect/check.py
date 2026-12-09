@@ -15,7 +15,11 @@ from snowth_my_net.collect import custom, functions, identify
 from snowth_my_net.collect.discovery import PlannedTarget
 from snowth_my_net.collect.engine import run_function, snmp_params
 from snowth_my_net.collect.model import DeviceResult, Identification
-from snowth_my_net.collect.tables.system import IDENTITY_OIDS, parse_system
+from snowth_my_net.collect.tables.system import (
+    IDENTITY_ESSENTIAL,
+    IDENTITY_OPTIONAL,
+    parse_system,
+)
 from snowth_my_net.config.effective import settings_for
 from snowth_my_net.config.loader import LoadedConfig, ResolvedCredential
 from snowth_my_net.config.schema import LOOPBACK
@@ -93,7 +97,7 @@ async def check_devices(loaded: LoadedConfig, credentials: list[ResolvedCredenti
             params = snmp_params(settings)
             start = loop.time()
             res = await probe(pool, p.target, cands, params, settings.snmp.probe_timeout,
-                              IDENTITY_OIDS)
+                              IDENTITY_ESSENTIAL, IDENTITY_OPTIONAL)
             dc.attempts = res.attempts
             if not res.ok or res.credential is None:
                 dc.error = f"no answer ({res.summary()})"

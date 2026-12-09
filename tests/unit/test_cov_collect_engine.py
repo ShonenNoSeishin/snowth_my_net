@@ -115,7 +115,7 @@ class Lab:
         self.devices[host] = client
         return client
 
-    async def probe(self, pool, target, candidates, params, timeout, requested):
+    async def probe(self, pool, target, candidates, params, timeout, requested, optional=()):
         await asyncio.sleep(self.probe_delay.get(target.host, 0))
         result = ProbeResult()
         device = self.devices.get(target.host)
@@ -125,7 +125,7 @@ class Lab:
                 continue
             result.attempts.append((cred.name, "ok"))
             result.credential = cred
-            result.values = await device.get(list(requested))
+            result.values = await device.get([*requested, *optional])
             return result
         return result
 

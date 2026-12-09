@@ -7,12 +7,21 @@ from dataclasses import dataclass
 from snowth_my_net.snmp import oids
 from snowth_my_net.snmp.values import Oid, decode_text, normalize_mac, oid_str
 
-# One GET, one round trip: everything needed to identify and de-duplicate a device early.
-IDENTITY_OIDS: tuple[Oid, ...] = (
+# What a device must answer to be reachable at all: the MIB-II system group. One GET asks for
+# them, and an answer settles which credential works.
+IDENTITY_ESSENTIAL: tuple[Oid, ...] = (
     oids.SYS_DESCR, oids.SYS_OBJECT_ID, oids.SYS_UPTIME, oids.SYS_CONTACT, oids.SYS_NAME,
-    oids.SYS_LOCATION, oids.SYS_SERVICES, oids.DOT1D_BASE_BRIDGE_ADDRESS,
+    oids.SYS_LOCATION, oids.SYS_SERVICES,
+)
+# Useful to de-duplicate and to type a device early, but some agents never answer them (a Dell
+# OS10 agent drops a request for lldpLocSysCapEnabled). Asked once the credential is known, and
+# one by one if the group is not answered: a missing one is left out, never a reason to call the
+# device unreachable.
+IDENTITY_OPTIONAL: tuple[Oid, ...] = (
+    oids.DOT1D_BASE_BRIDGE_ADDRESS,
     oids.LLDP_LOC_CHASSIS_ID_SUBTYPE, oids.LLDP_LOC_CHASSIS_ID, oids.LLDP_LOC_SYS_CAP_ENABLED,
 )
+IDENTITY_OIDS: tuple[Oid, ...] = IDENTITY_ESSENTIAL + IDENTITY_OPTIONAL
 
 LLDP_CHASSIS_SUBTYPE_MAC = 4
 

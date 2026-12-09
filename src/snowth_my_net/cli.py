@@ -1440,7 +1440,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
     ``general.weak_communities``; they are never used to collect. Exit 1 when some answer.
     """
     from snowth_my_net.collect.engine import snmp_params
-    from snowth_my_net.collect.tables.system import IDENTITY_OIDS
+    from snowth_my_net.collect.tables.system import IDENTITY_ESSENTIAL
     from snowth_my_net.enrich import scan
     from snowth_my_net.snmp import audit
 
@@ -1463,7 +1463,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
     snmp = loaded.cfg.general.snmp
     params = snmp_params(SimpleNamespace(snmp=snmp))   # type: ignore[arg-type]
     found = asyncio.run(audit.audit([t for t, _n in chosen], communities, params,
-                                    snmp.probe_timeout, IDENTITY_OIDS, snmp.concurrency))
+                                    snmp.probe_timeout, IDENTITY_ESSENTIAL, snmp.concurrency))
     name_of = {str(t): n for t, n in chosen}
     exposed = [{"address": f.address, "name": name_of.get(f.address, ""),
                 "answers": list(f.answers)} for f in found if f.answers]

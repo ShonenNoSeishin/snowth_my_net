@@ -301,3 +301,44 @@ def test_an_octet_string_that_is_not_text_is_shown_as_bytes():
     assert decode_text(b"\xfd\x74\x00\xc7\x70\x00") == "fd:74:00:c7:70:00"
     assert decode_text(b"\xfd\x74\xc7\x70") == "fd:74:c7:70"        # what was shown as ýtÇp
     assert decode_text(b"\x01\x02") == "01:02"                      # control bytes
+
+
+async def test_an_optional_oid_the_agent_does_not_answer_does_not_make_the_device_unreachable(
+        script, caplog):
+    """An agent that answers the system group but is silent on one LLDP OID is still identified."""
+    from snowth_my_net.collect.tables.system import (
+        IDENTITY_ESSENTIAL,
+        IDENTITY_OPTIONAL,
+        parse_system,
+    )
+    from snowth_my_net.snmp import oids
+
+    target = parse_target("192.0.2.9")
+    timeout = (errind.requestTimedOut, 0, 0, [])
+    chassis = rfc1902.OctetString(bytes.fromhex("aabbccddeeff"))
+    script.answers = [
+        ok(*[(o, rfc1902.OctetString(b"x")) for o in IDENTITY_ESSENTIAL]),    # the system group
+        timeout,                                                              # the optional group
+        ok((oids.DOT1D_BASE_BRIDGE_ADDRESS, chassis)),
+        ok((oids.LLDP_LOC_CHASSIS_ID_SUBTYPE, rfc1902.Integer(4))),
+        ok((oids.LLDP_LOC_CHASSIS_ID, chassis)),
+        timeout,                                                              # lldpLocSysCapEnabled
+    ]
+    with caplog.at_level("WARNING"):
+        result = await probe(EnginePool(), target, [v2c("a")], SnmpParams(), 0.5,
+                             IDENTITY_ESSENTIAL, IDENTITY_OPTIONAL)
+    assert result.ok and result.attempts == [("a", "ok")]
+    assert result.optional_failed == [("1.0.8802.1.1.2.1.3.6.0", "timeout")]
+    assert "optional OID 1.0.8802.1.1.2.1.3.6.0 not answered (timeout)" in caplog.text
+    system = parse_system(result.values)
+    assert system.bridge_mac == "aa:bb:cc:dd:ee:ff" and system.lldp_caps is None
+    assert system.descr == "x"                       # identified, only the capability is absent
+
+
+async def test_an_essential_oid_that_is_not_answered_still_fails_the_device(script):
+    from snowth_my_net.collect.tables.system import IDENTITY_ESSENTIAL, IDENTITY_OPTIONAL
+
+    script.answers = [(errind.requestTimedOut, 0, 0, [])]
+    failed = await probe(EnginePool(), parse_target("192.0.2.9"), [v2c("a")], SnmpParams(), 0.5,
+                         IDENTITY_ESSENTIAL, IDENTITY_OPTIONAL)
+    assert not failed.ok and failed.summary() == "a: timeout" and failed.optional_failed == []

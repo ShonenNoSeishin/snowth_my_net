@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 
 from snowth_my_net.collect.presets import Column, Preset
 from snowth_my_net.collect.tables.system import (
-    IDENTITY_OIDS,
+    IDENTITY_ESSENTIAL,
+    IDENTITY_OPTIONAL,
     SystemInfo,
     caps_names,
     decode_lldp_caps,
@@ -235,7 +236,8 @@ async def connect(loaded: LoadedConfig, credentials: list[ResolvedCredential], t
         conn.error = "no credential in scope for this address"
         return conn
     start = time.monotonic()
-    result = await probe(pool, target, cands, params, s.probe_timeout, IDENTITY_OIDS)
+    result = await probe(pool, target, cands, params, s.probe_timeout, IDENTITY_ESSENTIAL,
+                         IDENTITY_OPTIONAL)
     conn.attempts = result.attempts
     if not result.ok or result.credential is None:
         conn.error = f"no answer ({result.summary()})"

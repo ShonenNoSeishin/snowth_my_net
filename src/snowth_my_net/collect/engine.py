@@ -41,7 +41,11 @@ from snowth_my_net.collect.model import (
     Outcome,
 )
 from snowth_my_net.collect.tables.bridge import FdbEntry
-from snowth_my_net.collect.tables.system import IDENTITY_OIDS, parse_system
+from snowth_my_net.collect.tables.system import (
+    IDENTITY_ESSENTIAL,
+    IDENTITY_OPTIONAL,
+    parse_system,
+)
 from snowth_my_net.config.effective import FEATURES, DeviceSettings, settings_for
 from snowth_my_net.config.loader import LoadedConfig, ResolvedCredential
 from snowth_my_net.drivers.base import fill_identity
@@ -419,7 +423,7 @@ class Collector:
                 self.credentials, from_neighbor and not settings.credential)
             return
         result = await probe(self.pool, r.target, cands, params, settings.snmp.probe_timeout,
-                             IDENTITY_OIDS)
+                             IDENTITY_ESSENTIAL, IDENTITY_OPTIONAL)
         r.attempts = result.attempts
         if not result.ok or result.credential is None:
             r.error = f"no answer ({result.summary()})"
