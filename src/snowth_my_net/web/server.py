@@ -154,14 +154,25 @@ class Site:
         if not (self.proxies and forwarded and self.trusts(peer)):
             return peer
         hops = [part.strip() for part in forwarded.split(",") if part.strip()]
-        # From the nearest hop outwards, skipping the trusted proxies of a chain. When every
-        # hop is in a trusted range, the nearest one is the reader: it was written by the
-        # proxy itself (a reader in 172.16/12, a common LAN range, is still themself), while
-        # anything to its left may have been sent by the reader and is never believed.
-        for hop in reversed(hops):
-            if not self.trusts(hop):
-                return hop
-        return hops[-1] if hops else peer
+        if not hops:
+            return peer
+        # The entry the connected proxy wrote itself is the nearest one. Further left is
+        # believed only past a proxy of a chain declared by its exact address: a range such as
+        # 172.16/12 also holds readers (many LANs use it), and a reader there must not be
+        # skipped as if it were a proxy, letting the address it invented on the left through.
+        index = len(hops) - 1
+        while index > 0 and self.is_chained_proxy(hops[index]):
+            index -= 1
+        return hops[index]
+
+    def is_chained_proxy(self, address: str) -> bool:
+        """A proxy of a chain: declared in trusted_proxies as one host (/32 or /128)."""
+        try:
+            parsed = ip_address(address)
+        except ValueError:
+            return False
+        return any(network.prefixlen == network.max_prefixlen and parsed in network
+                   for network in self.proxies if parsed.version == network.version)
 
     def trusts(self, address: str) -> bool:
         try:

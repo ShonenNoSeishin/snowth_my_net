@@ -422,8 +422,11 @@ def test_a_trusted_proxy_states_the_readers_address(tmp_path):
 
 
 def test_a_chain_of_proxies_yields_the_last_address_outside_them(tmp_path):
-    site = proxied(tmp_path, "172.16.0.0/12", "10.0.0.0/8")
+    site = proxied(tmp_path, "172.16.0.0/12", "10.0.0.2/32", "172.18.0.5/32")
     assert site.caller("172.18.0.5", "203.0.113.7, 10.0.0.2, 172.18.0.5") == "203.0.113.7"
+    # a proxy of a chain counts only by its exact address: a range is not a chain
+    ranges = proxied(tmp_path, "172.16.0.0/12", "10.0.0.0/8")
+    assert ranges.caller("172.18.0.5", "203.0.113.7, 10.0.0.2") == "10.0.0.2"
     # one address only: that is the reader, even inside a trusted range (a LAN in 172.16/12)
     assert site.caller("172.18.0.5", "10.0.0.2") == "10.0.0.2"
 
@@ -696,5 +699,6 @@ def test_an_ipv6_guesser_is_one_slash_64():
 def test_a_lan_reader_in_the_docker_range_is_not_the_proxy(tmp_path):
     site = proxied(tmp_path, "172.16.0.0/12")
     assert site.caller("172.18.0.5", "172.20.1.9") == "172.20.1.9"
-    # every hop trusted: the nearest one, written by the proxy, never what lies to its left
+    # the nearest entry, written by the proxy, never what the reader put on its left
     assert site.caller("172.18.0.5", "172.30.0.1, 172.20.1.9") == "172.20.1.9"
+    assert site.caller("172.18.0.5", "8.8.8.1, 172.20.1.9") == "172.20.1.9"

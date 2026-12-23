@@ -456,7 +456,9 @@ everybody, and five wrong passwords locking everybody out. So the `web` service 
 `--trusted-proxy 172.16.0.0/12` (where Docker puts its bridge networks), and the front states
 the address it is talking to in `X-Forwarded-For`. A header from anyone else is ignored — the
 same key is what stops a reader from inventing an address to dodge the limiter. The
-configuration key is `web.trusted_proxies`.
+configuration key is `web.trusted_proxies`. Only the entry the connected proxy wrote is believed;
+behind a chain of proxies, list the inner ones by their exact address (`10.0.0.2/32`): a range
+also holds readers, who must not be skipped as if they were proxies.
 
 ### Your own proxy instead
 

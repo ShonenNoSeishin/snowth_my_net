@@ -475,7 +475,9 @@ service `web` est donc lancé avec `--trusted-proxy 172.16.0.0/12` (là où Dock
 réseaux bridge), et la façade annonce dans `X-Forwarded-For` l'adresse à laquelle elle parle. Un
 en-tête venant de quelqu'un d'autre est ignoré — c'est la même clé qui empêche un lecteur
 d'inventer une adresse pour contourner le verrou. La clé de configuration est
-`web.trusted_proxies`.
+`web.trusted_proxies`. Seule l'entrée écrite par le proxy connecté fait foi ; derrière une chaîne
+de proxys, déclarez ceux du milieu par leur adresse exacte (`10.0.0.2/32`) : une plage contient
+aussi des lecteurs, qui ne doivent pas être sautés comme des proxys.
 
 ### Votre propre proxy à la place
 
