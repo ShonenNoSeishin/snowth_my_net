@@ -154,14 +154,14 @@ class Site:
         if not (self.proxies and forwarded and self.trusts(peer)):
             return peer
         hops = [part.strip() for part in forwarded.split(",") if part.strip()]
-        # From the nearest hop outwards, skipping the trusted proxies of a chain; but the
-        # first address of the list is the reader whatever it is: a reader whose own address
-        # lies in a trusted range (172.16/12 is both Docker and many LANs) is still themself,
-        # not the proxy, or every such reader would share one failure counter.
-        for index in range(len(hops) - 1, -1, -1):
-            if index == 0 or not self.trusts(hops[index]):
-                return hops[index]
-        return peer
+        # From the nearest hop outwards, skipping the trusted proxies of a chain. When every
+        # hop is in a trusted range, the nearest one is the reader: it was written by the
+        # proxy itself (a reader in 172.16/12, a common LAN range, is still themself), while
+        # anything to its left may have been sent by the reader and is never believed.
+        for hop in reversed(hops):
+            if not self.trusts(hop):
+                return hop
+        return hops[-1] if hops else peer
 
     def trusts(self, address: str) -> bool:
         try:
@@ -1269,9 +1269,16 @@ def same_origin(origin: str, host_header: str) -> bool:
 
 
 def content_length(headers) -> int | None:
-    """The declared body size, or None when it is not a plain non-negative integer."""
-    text = (headers.get("Content-Length") or "0").strip()
-    return int(text) if text.isdigit() else None
+    """The declared body size, or None when it is not one plain ASCII integer: several
+    Content-Length headers, a Transfer-Encoding (never decoded here), "²" or "+5" are all
+    refused, so that this server and a proxy in front can never read the body differently."""
+    if headers.get("Transfer-Encoding") is not None:
+        return None
+    values = headers.get_all("Content-Length") or ["0"]
+    text = values[0].strip()
+    if len(values) > 1 or not (text.isascii() and text.isdigit()) or len(text) > 12:
+        return None
+    return int(text)
 
 
 def esc(value: object) -> str:
@@ -1365,6 +1372,12 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self) -> None:              # name imposed by BaseHTTPRequestHandler
+        # A GET body is never read: left on the socket it would be parsed as the next request.
+        if content_length(self.headers) != 0:
+            self.close_connection = True
+            if content_length(self.headers) is None:
+                self.send_error(HTTPStatus.BAD_REQUEST, "bad Content-Length")
+                return
         if self.refused(False):
             return
         parsed = urlparse(self.path)

@@ -138,3 +138,22 @@ def test_a_bad_content_length_is_a_bad_request(roles_site):
     conn.endheaders()
     assert conn.getresponse().status == HTTPStatus.BAD_REQUEST
     conn.close()
+
+
+@pytest.mark.parametrize("headers", [
+    [("Content-Length", "²")], [("Content-Length", "+5")],
+    [("Content-Length", "3"), ("Content-Length", "3")], [("Transfer-Encoding", "chunked")]])
+def test_an_ambiguous_body_is_refused_on_every_method(roles_site, headers):
+    import http.client
+    base, _site = roles_site
+    port = int(base.rsplit(":", 1)[1])
+    for method in ("GET", "POST"):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.putrequest(method, "/login", skip_accept_encoding=True)
+        for name, value in headers:
+            conn.putheader(name, value)
+        conn.endheaders()
+        response = conn.getresponse()
+        assert response.status == HTTPStatus.BAD_REQUEST, (method, headers)
+        assert response.getheader("Connection") == "close"
+        conn.close()

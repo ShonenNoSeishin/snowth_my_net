@@ -696,3 +696,5 @@ def test_an_ipv6_guesser_is_one_slash_64():
 def test_a_lan_reader_in_the_docker_range_is_not_the_proxy(tmp_path):
     site = proxied(tmp_path, "172.16.0.0/12")
     assert site.caller("172.18.0.5", "172.20.1.9") == "172.20.1.9"
+    # every hop trusted: the nearest one, written by the proxy, never what lies to its left
+    assert site.caller("172.18.0.5", "172.30.0.1, 172.20.1.9") == "172.20.1.9"
