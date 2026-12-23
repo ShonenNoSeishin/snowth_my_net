@@ -589,13 +589,23 @@ class WebUserCfg:
     name: str
     password_file: str | None = None
     password_env: str | None = None
+    # viewer: reads every page and file; operator: also names, import, buttons; admin: also
+    # the SNMP page and the port scan. admin by default, which is what every account was.
+    role: str = "admin"
 
     def check(self) -> list[str]:
         """Neither is the usual case: the interface then invents a first password and
         'web passwd' changes it. Both at once is a contradiction."""
+        errs = []
         if self.password_file and self.password_env:
-            return [f"web user '{self.name}': set password_file or password_env, not both"]
-        return []
+            errs.append(f"web user '{self.name}': set password_file or password_env, not both")
+        if self.role not in WEB_ROLES:
+            errs.append(f"web user '{self.name}': role must be one of {', '.join(WEB_ROLES)}, "
+                        f"not '{self.role}'")
+        return errs
+
+
+WEB_ROLES = ("viewer", "operator", "admin")     # each one can do what the one before can
 
 
 @dataclass

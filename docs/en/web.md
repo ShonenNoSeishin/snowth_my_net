@@ -26,9 +26,9 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | SNMP | which addresses are polled, with which credential, and why one does not answer (an account and its password again) |
 | Links | the physical links found through LLDP/CDP, as `links.csv` |
 | Topology | the same links drawn: devices as boxes, links as lines, the best connected device on top |
-| Unreachable | what cannot be polled over SNMP, which neighbours are not polled, which nodes state no name — each with what was tried and why not |
+| Unreachable | what cannot be polled over SNMP, which neighbours are not polled, which nodes state no name — each with what was tried, why not, and what to try about it |
 | Runs | the last 50 runs, their status and how many devices answered |
-| Files | the exported files present in the output directory, to download |
+| Files | the exported files present in the output directory, to download one by one or all at once in `snowth-export.zip` |
 | Documentation | the essentials in the interface itself, in its language: reading the Nodes table, local MACs, addresses that change, what the export carries, the limits. The full manuals are in `docs/` |
 
 A MAC seen in several places takes several lines, each marked with its number of positions; the
@@ -172,6 +172,12 @@ It lists every address that is polled: where it came from (a seed, a neighbour, 
 hand), the credential chosen for it, the result of the last attempt and, when it failed, the
 reason. From there you can add an address, remove one, pin one to a credential — or let the tool
 try them all again — and test one, which runs a collect for that address alone.
+
+The address field takes one address, several separated by commas or spaces, or a network up to
+a /24 (`192.0.2.0/28` stands for its hosts): what lies outside `discovery.allowed` is left out
+and named. With **collect them now** ticked, a collect of just those addresses starts at once,
+so an audit sees them without waiting for the schedule. Removing an address, and emptying the
+MAC and ARP memory, ask for a confirmation first.
 
 **A community is never shown here**, and never leaves its file: the state holds the *name* of a
 credential, never its value, and this page reads nothing else. Credentials themselves are
@@ -321,6 +327,24 @@ That file must hold the one `scrypt$…` line and nothing else. A line cut in tw
 terminal, or the command's prompts pasted along with it, is refused **at startup**, naming the
 account: the interface never falls back to serving without a login.
 
+### Roles
+
+Each account has a `role`, `admin` unless the configuration says otherwise:
+
+| Role | May |
+|---|---|
+| `viewer` | read every page, download the exported files, change their own password |
+| `operator` | the same, and name MACs, import names, use the buttons of the Runs page |
+| `admin` | the same, and the SNMP page and the port scan |
+
+```yaml
+      - name: bob
+        role: viewer
+```
+
+A page the role does not reach answers 403 and says which role the account has; its link is not
+shown. The header shows who is signed in and with which role.
+
 ## Configuration
 
 ```yaml
@@ -398,7 +422,13 @@ interface itself never writes.
 
 The Compose stack answers on `https://<host>:8443`, and redirects `http://<host>:8080` there.
 Both ports are `.env` matters (`SNOWTH_HTTPS_PORT`, `SNOWTH_HTTP_PORT`), and the interface
-itself is published nowhere: the proxy is the only way in.
+itself is published nowhere: the proxy is the only way in. `SNOWTH_BIND=127.0.0.1` publishes
+both ports on the loopback only, for a laptop plugged into someone else's network.
+
+The proxy container runs read-only, with only the capabilities the nginx master needs
+(`CHOWN`, `SETUID`, `SETGID`, `NET_BIND_SERVICE`), TLS 1.2 and 1.3 with forward-secret AEAD
+suites only. Its image follows one nginx release line: `docker compose build --pull nginx` takes
+the fixes of that line.
 
 The certificate is **self-signed**, generated on the first start and kept in the `certs_web`
 volume. Say who it is for before that first start, so that it at least matches the address

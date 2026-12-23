@@ -424,7 +424,8 @@ def test_a_trusted_proxy_states_the_readers_address(tmp_path):
 def test_a_chain_of_proxies_yields_the_last_address_outside_them(tmp_path):
     site = proxied(tmp_path, "172.16.0.0/12", "10.0.0.0/8")
     assert site.caller("172.18.0.5", "203.0.113.7, 10.0.0.2, 172.18.0.5") == "203.0.113.7"
-    assert site.caller("172.18.0.5", "10.0.0.2") == "172.18.0.5"  # nothing but proxies
+    # one address only: that is the reader, even inside a trusted range (a LAN in 172.16/12)
+    assert site.caller("172.18.0.5", "10.0.0.2") == "10.0.0.2"
 
 
 def test_only_the_declared_proxy_is_believed(tmp_path):
@@ -545,9 +546,9 @@ def test_a_sign_in_made_with_the_old_password_does_not_outlive_its_change(tmp_pa
     assert site.sessions.user_of(token) is None             # the new password does not own it
 
 
-def _open_many(path, count, queue):
+def _open_many(path, count, queue, user="alice"):
     sessions = auth.Sessions(lifetime=3600, path=path)
-    queue.put([sessions.open("alice") for _ in range(count)])
+    queue.put([(user, sessions.open(user)) for _ in range(count)])
 
 
 def test_processes_sharing_the_file_lose_no_login(tmp_path):
@@ -555,8 +556,8 @@ def test_processes_sharing_the_file_lose_no_login(tmp_path):
 
     path = tmp_path / "sessions.json"
     queue = multiprocessing.Queue()
-    workers = [multiprocessing.Process(target=_open_many, args=(path, 15, queue))
-               for _ in range(4)]
+    workers = [multiprocessing.Process(target=_open_many, args=(path, 15, queue, f"user{n}"))
+               for n in range(4)]            # one account each: an account keeps at most 20
     for worker in workers:
         worker.start()
     tokens = [t for _ in workers for t in queue.get(timeout=60)]
@@ -564,7 +565,7 @@ def test_processes_sharing_the_file_lose_no_login(tmp_path):
         worker.join(30)
     reader = auth.Sessions(lifetime=3600, path=path)
     assert len(tokens) == 60 and reader.count == 60
-    assert all(reader.user_of(t) == "alice" for t in tokens)
+    assert all(reader.user_of(t) == user for user, t in tokens)
 
 
 def test_a_logout_or_password_change_in_one_process_reaches_the_other(tmp_path):
@@ -670,3 +671,28 @@ def test_a_post_waits_for_the_password_to_be_chosen_like_the_pages_do(tmp_path):
 def test_the_language_switch_never_redirects_off_site():
     assert safe_target("/\\evil.example/x") == "/"
     assert safe_target("//evil.example") == "/"
+
+
+def test_an_account_keeps_a_bounded_number_of_sessions(tmp_path):
+    sessions = auth.Sessions(lifetime=3600, path=tmp_path / "s.json")
+    first = sessions.open("alice")
+    for _ in range(auth.MAX_SESSIONS_PER_USER):
+        sessions.open("alice")
+    other = sessions.open("bob")
+    assert sessions.user_of(first) is None                   # the oldest went
+    assert sessions.user_of(other) == "bob"
+    assert sessions.count == auth.MAX_SESSIONS_PER_USER + 1
+
+
+def test_an_ipv6_guesser_is_one_slash_64():
+    limiter = auth.LoginLimiter()
+    for n in range(auth.MAX_FAILURES):
+        assert limiter.begin(f"2001:db8::{n + 1}") == 0
+    assert limiter.begin("2001:db8::ffff") > 0               # same /64: same guesser
+    assert limiter.begin("2001:db8:1::1") == 0               # another /64
+    assert limiter.bucket("::ffff:192.0.2.1") == "192.0.2.1"
+
+
+def test_a_lan_reader_in_the_docker_range_is_not_the_proxy(tmp_path):
+    site = proxied(tmp_path, "172.16.0.0/12")
+    assert site.caller("172.18.0.5", "172.20.1.9") == "172.20.1.9"

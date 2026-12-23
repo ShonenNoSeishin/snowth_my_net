@@ -285,8 +285,11 @@ def test_a_credential_pinned_by_hand_lifts_the_neighbour_rule_for_an_unscoped_on
     from tests.unit.test_cov_snmp import v2c
     anywhere, lan = v2c("anywhere"), v2c("lan", scope=["10.9.0.0/24"])
     ip = ipaddress.ip_address("10.1.0.5")
-    pinned = candidates_for(ip, [anywhere, lan], forced="anywhere", scoped_only=True)
+    pinned = candidates_for(ip, [anywhere, lan], forced="anywhere", scoped_only=True,
+                            for_host=True)
     assert [c.name for c in pinned] == ["anywhere"]
+    # pinned to a whole network: a neighbour can announce any address in it, so no lift
+    assert candidates_for(ip, [anywhere, lan], forced="anywhere", scoped_only=True) == []
     assert candidates_for(ip, [anywhere, lan], forced="lan", scoped_only=True) == []
     assert no_candidate_message([anywhere, lan], True) == NEIGHBOR_ONLY_SCOPED
     assert no_candidate_message([lan], True) == NO_CREDENTIAL
@@ -327,3 +330,44 @@ def test_the_audit_names_the_devices_that_answer_to_a_well_known_community(tmp_p
     assert audit.load(path)["exposed"][0]["address"] == "192.0.2.1"
     path.write_text("[1]")
     assert audit.load(path) is None
+
+
+def test_only_a_pin_for_one_host_counts_as_chosen_for_that_address():
+    from snowth_my_net.config.effective import settings_for
+    from snowth_my_net.config.loader import parse_config_text
+    cfg = parse_config_text(
+        "credentials:\n  - {name: ro, version: 2c, community_env: X}\n"
+        "devices:\n  - {address: 10.0.0.0/8, credential: ro}\n"
+        "  - {address: 10.1.2.3, credential: ro}\n")
+    assert settings_for(cfg, "10.9.9.9").credential == "ro"
+    assert not settings_for(cfg, "10.9.9.9").credential_for_host
+    assert settings_for(cfg, "10.1.2.3").credential_for_host
+    by_hand = settings_for(cfg, "10.9.9.9", {"10.9.9.9": {"credential": "ro"}})
+    assert by_hand.credential_for_host
+
+
+def test_check_holds_unscoped_credentials_back_from_a_neighbour_address(tmp_path):
+    import asyncio
+
+    from snowth_my_net.collect import check
+    from snowth_my_net.collect.discovery import PlannedTarget
+    from snowth_my_net.snmp.credentials import NEIGHBOR_ONLY_SCOPED
+    from snowth_my_net.snmp.target import Target
+    from tests.unit.test_cov_snmp import v2c
+    from tests.unit.test_cov_views import make_loaded
+    loaded = make_loaded(tmp_path)
+    sent = []
+
+    async def never(*args, **kwargs):          # the probe must not even be reached
+        sent.append(args)
+        raise AssertionError("a credential was sent")
+
+    original = check.probe
+    check.probe = never
+    try:
+        planned = [PlannedTarget(Target("10.9.9.9", 161), "neighbor", 1)]
+        results = asyncio.run(check.check_devices(loaded, [v2c("anywhere")], planned, True,
+                                                  collectors=[]))
+    finally:
+        check.probe = original
+    assert sent == [] and results[0].error == NEIGHBOR_ONLY_SCOPED

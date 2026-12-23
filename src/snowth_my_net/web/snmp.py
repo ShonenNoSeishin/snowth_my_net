@@ -77,6 +77,34 @@ def credential_names(loaded: LoadedConfig) -> list[str]:
     return [credential.name for credential in loaded.cfg.credentials]
 
 
+MAX_ADDED = 256                     # one form at a time: a /24, or a list of that many
+
+
+def expand_addresses(text: str) -> list[str]:
+    """The addresses a reader typed: one, several (commas, spaces or lines between them), or
+    a network such as 192.0.2.0/24, which stands for its hosts. Order kept, duplicates gone."""
+    import ipaddress
+
+    found: list[str] = []
+    for item in text.replace(",", " ").split():
+        if "/" in item:
+            try:
+                network = ipaddress.ip_network(item, strict=False)
+            except ValueError as exc:
+                raise ManualError(f"{item!r} is not an IP address or a network") from exc
+            if network.num_addresses > MAX_ADDED:
+                raise ManualError(f"{item}: at most {MAX_ADDED} addresses at once (a /24)")
+            found += [str(host) for host in (network.hosts() if network.num_addresses > 2
+                                             else network)]
+        else:
+            found.append(normalize_address(item))
+        if len(found) > MAX_ADDED:
+            raise ManualError(f"at most {MAX_ADDED} addresses at once")
+    if not found:
+        raise ManualError("no address given")
+    return list(dict.fromkeys(found))
+
+
 def add_target(repo: Repo, address: str, now: int) -> str:
     """Poll this address from now on. Returns the address as it was stored."""
     host = normalize_address(address)

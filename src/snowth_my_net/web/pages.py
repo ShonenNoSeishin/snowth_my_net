@@ -20,8 +20,9 @@ from snowth_my_net.merge.view import build_view
 from snowth_my_net.snmp.target import split_host_port
 from snowth_my_net.state.repo import Repo
 
-DOWNLOADS = ("devices.csv", "nodes.csv", "links.csv", "snapshot.json", "map.html", "map.dot",
-             "map.mmd")
+DOWNLOADS = ("devices.csv", "nodes.csv", "links.csv", "ports.csv", "snapshot.json", "map.html",
+             "map.dot", "map.mmd")
+BUNDLE = "snowth-export.zip"            # every file above that exists, in one download
 
 
 @dataclass(frozen=True)
@@ -74,10 +75,13 @@ def help_for(t, page: str, columns: list[tuple[str, str]], keys: list[str | None
 TONES = {"ok": "ok", "failed": "bad", "never": "bad", "partial": "warn"}
 
 
-def _status_cell(status: str, error: str) -> Cell:
+def _status_cell(status: str, error: str, t=None) -> Cell:
     """The status, and beside it the reason when there is one: an address that never answered
-    is the first thing a reader looks for, and it must not be a silent empty row."""
-    return Cell(status, error, error, TONES.get(status, ""))
+    is the first thing a reader looks for, and it must not be a silent empty row. The status
+    reads in the reader's language; the stored word stays one hover away."""
+    translated = t is not None and status in ("ok", "partial", "failed", "never")
+    shown = t("st." + status) if translated else status
+    return Cell(shown, error, error or status, TONES.get(status, ""))
 
 
 def devices(loaded: LoadedConfig, repo: Repo, now: int, t) -> Table:
@@ -98,7 +102,8 @@ def devices(loaded: LoadedConfig, repo: Repo, now: int, t) -> Table:
             t(f"type.{device['device_type']}") if device["device_type"] else "",
             Cell(device["base_mac"] or "",
                  t("web.more_macs", count=others) if others > 0 else ""),
-            _status_cell(status, "" if status == "ok" else errors.get(device["mgmt_address"], "")),
+            _status_cell(status, "" if status == "ok" else errors.get(device["mgmt_address"], ""),
+                         t),
             When(device["last_seen"]),
         ])
     rows += _never_collected(loaded, repo, targets, {d["id"] for d in found}, t)
@@ -126,7 +131,7 @@ def _never_collected(loaded: LoadedConfig, repo: Repo, targets, known: set, t) -
         status = "failed" if target["last_error"] else "never"
         rows.append([settings.name or target["address"], host, "", "", "",
                      t(f"type.{settings.type}") if settings.type else "", Cell(""),
-                     _status_cell(status, target["last_error"] or ""),
+                     _status_cell(status, target["last_error"] or "", t),
                      When(target["last_ok_at"])])
     return rows
 
@@ -260,6 +265,29 @@ def _mac_of(text: str) -> str:
     return normalize_mac(text) or ""
 
 
+# The words of a refusal or of an error, and the one thing to try about it.
+_ADVICE = (
+    ("only credentials with a scope", "advice.scope"),
+    ("no credential in scope", "advice.credential"),
+    ("no answer", "advice.silent"),
+    ("timeout", "advice.silent"),
+    ("outside discovery.allowed", "advice.allowed"),
+    ("no management address", "advice.no_mgmt"),
+    ("follow_neighbors is off", "advice.follow"),
+    ("authorization", "advice.v3"),
+    ("unknown user", "advice.v3"),
+    ("wrong digest", "advice.v3"),
+)
+
+
+def _what_to_do(text: str, t) -> str:
+    lowered = (text or "").lower()
+    for words, key in _ADVICE:
+        if words.lower() in lowered:
+            return "→ " + t(key)
+    return ""
+
+
 def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
                 kind: str | None = None) -> Table:
     """What cannot be polled, and what cannot be joined: three kinds of silence, one table.
@@ -287,7 +315,8 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
             why += f" · {t('unreach.snmp.failures', count=row.failures)}"
         tried = t("unreach.snmp.tried", credential=row.credential or t("unreach.snmp.every"))
         found["snmp"].append([label["snmp"], row.host, row.device_name, "", tried,
-                              Cell(why, tone="bad"), When(row.last_attempt)])
+                              Cell(why, note=_what_to_do(row.error, t), title=why, tone="bad"),
+                              When(row.last_attempt)])
 
     # --- neighbours announced and not polled (a neighbour that is a target is a row above)
     polled = {row.host for row in targets}
@@ -304,7 +333,9 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
         if (rn.remote_name, addresses) in seen or any(a in polled for a in addresses):
             continue
         seen.add((rn.remote_name, addresses))
-        why = unpolled_reason(loaded.cfg, rn.obs, manual) or t("unreach.neighbor.pending")
+        reason = unpolled_reason(loaded.cfg, rn.obs, manual)
+        why = (Cell(reason, note=_what_to_do(reason, t), title=reason) if reason
+               else t("unreach.neighbor.pending"))
         found["neighbor"].append([label["neighbor"], addresses[0] if addresses else "",
                                   rn.remote_name, _mac_of(rn.obs.chassis_id),
                                   t("unreach.neighbor.tried"), why, When(rn.obs.last_seen)])

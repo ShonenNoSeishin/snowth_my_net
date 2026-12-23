@@ -12,6 +12,7 @@ import base64
 import contextlib
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -20,6 +21,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from snowth_my_net.export.atomic import fresh_temp
 
 try:
     import fcntl
@@ -36,6 +39,7 @@ SESSIONS_NAME = "web_sessions.json"
 MAX_FAILURES, LOCKOUT_SECONDS = 5, 60.0
 RENEW_SAVE_SECONDS = 300            # a renewal reaches the file at most this often
 CONFIRM_SECONDS = 15 * 60          # how long a re-typed password unlocks the SNMP page
+MAX_SESSIONS_PER_USER = 20       # open sessions kept per account; the oldest go first
 
 
 def hash_password(password: str) -> str:
@@ -171,6 +175,12 @@ class Sessions:
         self.purge()
         token = secrets.token_urlsafe(TOKEN_BYTES)
         now = self.clock()
+        # A bounded number per account: signing in again and again must not grow the file that
+        # every request reads. The least recently used ones go first.
+        mine = sorted((entry[2], key) for key, entry in self._open.items() if entry[0] == user)
+        for _used, key in mine[:max(0, len(mine) - MAX_SESSIONS_PER_USER + 1)]:
+            self._open.pop(key, None)
+            self._confirmed.pop(key, None)
         self._open[self._key(token)] = [user, now, now, binding]
         self._save()
         return token
@@ -358,9 +368,9 @@ class Sessions:
         if self.path is None:
             return
         payload = json.dumps({"sessions": self._open, "confirmed": self._confirmed})
-        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp = None
         try:
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            fd, tmp = fresh_temp(self.path, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(payload)
             os.replace(tmp, self.path)
@@ -369,7 +379,7 @@ class Sessions:
             # A file that no longer matches memory could bring a closed session back after a
             # restart: better no file at all, everybody signs in again.
             log.warning("sessions not persisted (%s); the stale file is removed", exc)
-            for leftover in (tmp, self.path):
+            for leftover in (tmp, self.path) if tmp is not None else (self.path,):
                 with contextlib.suppress(OSError):
                     leftover.unlink()
             self._stamp = None
@@ -385,12 +395,26 @@ class LoginLimiter:
     _failures: dict[str, tuple[int, float]] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
+    @staticmethod
+    def bucket(address: str) -> str:
+        """What one guesser is: an IPv4 address, or a whole IPv6 /64 (one host owns many)."""
+        try:
+            parsed = ipaddress.ip_address(address)
+        except ValueError:
+            return address
+        if parsed.version == 4:
+            return str(parsed)
+        if parsed.ipv4_mapped is not None:
+            return str(parsed.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{parsed}/64", strict=False))
+
     def begin(self, address: str) -> float:
         """Reserve an attempt, atomically: seconds to wait, or 0 and the attempt is counted.
 
         The count is taken before the (slow) verification, so that a burst of parallel guesses
         cannot all pass a check made before any of them was recorded. A success clears it.
         """
+        address = self.bucket(address)
         with self._lock:
             if len(self._failures) > 4096:               # bounded, whatever the sources
                 now = self.clock()
@@ -402,18 +426,19 @@ class LoginLimiter:
             return 0.0
 
     def locked_for(self, address: str) -> float:
-        count, until = self._failures.get(address, (0, 0.0))
+        count, until = self._failures.get(self.bucket(address), (0, 0.0))
         remaining = until - self.clock()
         return remaining if count >= self.max_failures and remaining > 0 else 0.0
 
     def failed(self, address: str) -> None:
+        address = self.bucket(address)
         count, until = self._failures.get(address, (0, 0.0))
         if self.clock() >= until:
             count = 0                                   # the previous window has expired
         self._failures[address] = (count + 1, self.clock() + self.lockout)
 
     def succeeded(self, address: str) -> None:
-        self._failures.pop(address, None)
+        self._failures.pop(self.bucket(address), None)
 
 
 # Verified when an account does not exist, so that a missing account costs what a wrong password

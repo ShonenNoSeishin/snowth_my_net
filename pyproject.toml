@@ -24,10 +24,13 @@ dependencies = [
     "pysnmp>=7.1.26,<8",
     # Required by pysnmp for SNMPv3 privacy (DES/AES) but not declared by it.
     "cryptography>=42",
+    # pysnmp's BER decoder: it reads every answer a device sends. pysnmp declares it without a
+    # floor; 0.6.5 fixes decoder flaws reachable from a hostile agent.
+    "pyasn1>=0.6.5",
     # Configuration file (safe_load only).
     "PyYAML>=6.0",
     # PTR lookups with configurable resolvers and timeouts; also resolves seed host names.
-    "dnspython>=2.6",
+    "dnspython>=2.9.2",
     # Terminal management interface; imported only by the `tui` command.
     "textual>=8,<9",
 ]
@@ -35,7 +38,7 @@ dependencies = [
 [project.optional-dependencies]
 # snmpsim imports pysmi at start-up without declaring it.
 test = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "snmpsim>=1.2,<2", "pysmi>=1.5"]
-dev = ["snowth-my-net[test]", "ruff>=0.6"]
+dev = ["snowth-my-net[test]", "ruff>=0.6", "pip-audit>=2.7"]
 
 [project.urls]
 Homepage = "https://github.com/ShonenNoSeishin/snowth_my_net"

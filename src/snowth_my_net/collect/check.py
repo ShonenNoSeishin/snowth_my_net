@@ -26,7 +26,7 @@ from snowth_my_net.config.schema import LOOPBACK
 from snowth_my_net.drivers.base import fill_identity
 from snowth_my_net.snmp import oids
 from snowth_my_net.snmp.client import EnginePool, SnmpClient, SnmpError
-from snowth_my_net.snmp.credentials import candidates_for, probe
+from snowth_my_net.snmp.credentials import candidates_for, no_candidate_message, probe
 from snowth_my_net.snmp.values import Oid
 
 
@@ -89,10 +89,16 @@ async def check_devices(loaded: LoadedConfig, credentials: list[ResolvedCredenti
         settings = settings_for(cfg, p.target.host, manual)
         dc = DeviceCheck(str(p.target), tolerated=settings.tolerate_failure)
         async with gate:
+            # The same rule as the collect: an address a neighbour announced never receives an
+            # unscoped credential, a check is no exception.
+            from_neighbor = p.origin == "neighbor"
             cands = candidates_for(p.target.ip, credentials, p.remembered_credential,
-                                   settings.credential)
+                                   settings.credential, scoped_only=from_neighbor,
+                                   for_host=settings.credential_for_host)
             if not cands:
-                dc.error = "no credential in scope for this address"
+                dc.error = no_candidate_message(
+                    credentials, from_neighbor and not (settings.credential
+                                                        and settings.credential_for_host))
                 return dc
             params = snmp_params(settings)
             start = loop.time()

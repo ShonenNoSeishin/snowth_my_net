@@ -272,3 +272,13 @@
     }
   });
 })();
+
+// A form that undoes something (stop polling an address, empty the memory) asks first. Without
+// script the form still works: the question is a courtesy, the server never depends on it.
+(function () {
+  document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      if (!window.confirm(form.dataset.confirm)) { event.preventDefault(); }
+    });
+  });
+})();

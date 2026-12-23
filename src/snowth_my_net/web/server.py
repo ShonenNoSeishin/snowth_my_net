@@ -32,7 +32,7 @@ from snowth_my_net import __version__
 from snowth_my_net.clock import Clock, local_time, local_zone
 from snowth_my_net.config.loader import LoadedConfig
 from snowth_my_net.config.manual import ManualError, normalize_address
-from snowth_my_net.config.schema import LOOPBACK
+from snowth_my_net.config.schema import LOOPBACK, WEB_ROLES
 from snowth_my_net.i18n import Translator, detect_language
 from snowth_my_net.lock import LockBusy, StateLock
 from snowth_my_net.logs import get_logger
@@ -113,6 +113,11 @@ class Site:
         self.clock = clock or Clock()
         self.t = Translator(detect_language(loaded.cfg.general.language))
         self.names = [user.name for user in loaded.cfg.web.auth.users]
+        self.roles = {user.name: user.role for user in loaded.cfg.web.auth.users}
+        # Who this thread is answering: set at the start of every request, so that each page
+        # shows only what its reader may do. Outside a request (tests, the CLI) nobody is set,
+        # which means the declared rights of the site, as before roles existed.
+        self.request = threading.local()
         self.fixed = load_accounts(loaded)          # password_file / password_env accounts
         self.store = Store(loaded.paths.state_dir / STORE_NAME)
         self.labels = store_for(loaded.paths)      # MAC -> name given by hand
@@ -148,9 +153,14 @@ class Site:
         """
         if not (self.proxies and forwarded and self.trusts(peer)):
             return peer
-        for candidate in reversed([part.strip() for part in forwarded.split(",")]):
-            if candidate and not self.trusts(candidate):
-                return candidate
+        hops = [part.strip() for part in forwarded.split(",") if part.strip()]
+        # From the nearest hop outwards, skipping the trusted proxies of a chain; but the
+        # first address of the list is the reader whatever it is: a reader whose own address
+        # lies in a trusted range (172.16/12 is both Docker and many LANs) is still themself,
+        # not the proxy, or every such reader would share one failure counter.
+        for index in range(len(hops) - 1, -1, -1):
+            if index == 0 or not self.trusts(hops[index]):
+                return hops[index]
         return peer
 
     def trusts(self, address: str) -> bool:
@@ -166,22 +176,40 @@ class Site:
         """True when accounts are configured: every page then needs a session."""
         return bool(self.names)
 
+    def serving(self, user: str | None) -> None:
+        """Remember who the current request is for (see ``self.request``)."""
+        self.request.user = user
+        self.request.set = True
+
+    def role(self) -> str:
+        """The role of the reader of this request; ``admin`` outside a request."""
+        if not getattr(self.request, "set", False):
+            return "admin"
+        user = self.request.user
+        return self.roles.get(user, "") if user else ""
+
+    def may(self, needed: str) -> bool:
+        """True when the reader's role reaches ``needed`` (viewer < operator < admin)."""
+        role = self.role()
+        return role in WEB_ROLES and WEB_ROLES.index(role) >= WEB_ROLES.index(needed)
+
     @property
     def writable(self) -> bool:
-        """Names, buttons and the import change things: they exist only for a signed-in account.
+        """Names, buttons and the import change things: they exist only for a signed-in account
+        whose role is operator or admin.
 
         With no account anyone who reaches the port could use them, so the site is read-only.
         """
-        return self.guarded
+        return self.guarded and self.may("operator")
 
     @property
     def manageable(self) -> bool:
-        """The SNMP page exists only with an account: it asks for that password again."""
-        return self.guarded and self.loaded.cfg.web.actions
+        """The SNMP page exists only with an admin account: it asks for that password again."""
+        return self.guarded and self.loaded.cfg.web.actions and self.may("admin")
 
     @property
     def scannable(self) -> bool:
-        """A port scan is a deliberate choice: an account, buttons on, and ``web.nmap``."""
+        """A port scan is a deliberate choice: an admin, buttons on, and ``web.nmap``."""
         return self.manageable and self.loaded.cfg.web.nmap
 
     def bootstrap(self) -> None:
@@ -355,6 +383,10 @@ class Site:
                          " on" if code == t.lang else "", code, code.upper())
                      for code in LANGUAGES))
         if logged_in and self.guarded:
+            who = getattr(self.request, "user", None)
+            if who:                               # who is signed in, and what that allows
+                tools += (f'<span class="who" title="{esc(t("web.role." + self.role()))}">'
+                          f'{esc(who)} · {esc(t("web.role." + self.role()))}</span>')
             tools += (f'<a class="lang" href="/password">{esc(t("web.password"))}</a>'
                       f'<form class="out" method="post" action="/logout">'
                       f'<button type="submit">{esc(t("web.sign_out"))}</button></form>')
@@ -498,11 +530,49 @@ class Site:
                 f'<span class="what">{esc(t("web.do.title"))}</span>{buttons}'
                 f'<span class="note">{esc(t("web.do.hint"))}</span>{state}{error}</form>')
 
+    def first_steps(self, t) -> str:
+        """What to do on a site that has collected nothing yet: three steps, each marked done
+        when it is, with the button or the page that does the next one."""
+        cfg = self.loaded.cfg
+        polled = 0
+        if self.loaded.paths.state_file.exists():
+            with closing(self.state()) as repo:
+                polled = len(repo.targets())
+        has_credential = bool(cfg.credentials)
+        has_address = bool(cfg.discovery.seeds or cfg.discovery.sweep or polled)
+        where = (f' <a href="/snmp">{esc(t("web.start.snmp_page"))}</a>'
+                 if self.manageable else "")
+        collect = ""
+        if self.writable and cfg.web.actions and has_credential and has_address:
+            busy = " disabled" if self.jobs.current is not None else ""
+            collect = (f'<form class="actions" method="post" action="/action">'
+                       f'<button type="submit" name="what" value="collect"{busy}>'
+                       f'{esc(t("web.do.collect"))}</button></form>')
+        steps = [
+            (has_credential, esc(t("web.start.credential"))),
+            (has_address, esc(t("web.start.address")) + where),
+            (False, esc(t("web.start.collect")) + collect),
+        ]
+        items = "".join(f'<li class="{"done" if done else ""}">{text}</li>'
+                        for done, text in steps)
+        return (f'<section class="next-steps"><h2>{esc(t("web.start.title"))}</h2>'
+                f"<ol>{items}</ol></section>")
+
+    def read_only_banner(self, t) -> str:
+        """Without an account nothing can be changed here: say why, and how to change that."""
+        if self.guarded:
+            return ""
+        return (f'<p class="banner">{esc(t("web.readonly.why"))} '
+                f'<code>web: {{auth: {{users: [{{name: alice}}]}}}}</code> '
+                f'{esc(t("web.readonly.then"))}</p>')
+
     def offered(self) -> list[str]:
-        """The buttons this configuration can use: push needs a target, names a protocol."""
+        """The buttons this configuration can use: push needs a target, names a protocol.
+        Push sends the inventory out of this machine: an admin's decision, not an operator's."""
         cfg = self.loaded.cfg
         return [what for what in ACTIONS
-                if (what != "push" or cfg.push.targets) and (what != "names" or cfg.names.probe)]
+                if (what != "push" or (cfg.push.targets and self.may("admin")))
+                and (what != "names" or cfg.names.probe)]
 
     def start_job(self, what: str, user: str, t=None) -> tuple[int, str, bytes]:
         """``(status, target, body)`` for POST /action: start it, then show the runs."""
@@ -650,13 +720,18 @@ class Site:
             rows = snmp.connections(self.loaded, repo)
         body = [f'<p class="intro">{esc(t("web.snmp.intro"))}</p>']
         if message:
-            body.append(f'<p class="state {esc(tone or "ok")}">{esc(message)}</p>')
+            body.append(f'<p class="state notice {esc(tone or "ok")}" role="status">'
+                        f'{esc(message)}</p>')
         body.append(
             f'<form class="actions" method="post" action="/snmp">'
             f'<input type="hidden" name="do" value="add">'
-            f'<span class="what">{esc(t("web.snmp.add"))}</span>'
-            f'<input name="address" placeholder="192.0.2.42" required>'
+            f'<label class="what" for="snmp-address">{esc(t("web.snmp.add"))}</label>'
+            f'<input id="snmp-address" name="address" placeholder="192.0.2.42, 192.0.2.0/28" '
+            f'required aria-describedby="snmp-add-help">'
+            f'<label class="check"><input type="checkbox" name="collect" value="1" checked>'
+            f' {esc(t("web.snmp.collect_now"))}</label>'
             f'<button type="submit">{esc(t("web.snmp.add"))}</button>'
+            f'<span class="note" id="snmp-add-help">{esc(t("web.snmp.add_help"))}</span>'
             f'<span class="note">{esc(t("web.snmp.credentials_from", count=len(names)))}</span>'
             f"</form>")
         head = "".join(f"<th>{esc(t(key)) if key else ''}</th>" for key in
@@ -671,21 +746,22 @@ class Site:
             detail = f' <span class="note">{esc(row.error)}</span>' if row.error else ""
             lines.append(
                 f"<tr><td>{esc(row.host)}</td><td>{esc(row.device_name)}</td>"
-                f"<td>{esc(row.origin)}</td>"
+                f"<td>{esc(t('origin.' + row.origin, default=row.origin))}</td>"
                 f'<td><form class="inline" method="post" action="/snmp">'
                 f'<input type="hidden" name="do" value="credential">'
                 f'<input type="hidden" name="address" value="{esc(row.host)}">'
                 f'<select name="credential">'
                 f'<option value="">{esc(t("web.snmp.any"))}</option>{chosen}</select>'
                 f'<button type="submit">{esc(t("web.snmp.save"))}</button></form></td>'
-                f'<td class="text{tone_class}">{esc(row.status)}{detail}</td>'
+                f'<td class="text{tone_class}">{esc(t("st." + row.status))}{detail}</td>'
                 f"<td>{row.failures}</td>"
                 f'<td class="doing">'
                 f'<form class="inline" method="post" action="/snmp">'
                 f'<input type="hidden" name="do" value="test">'
                 f'<input type="hidden" name="address" value="{esc(row.host)}">'
                 f'<button type="submit">{esc(t("web.snmp.test"))}</button></form>'
-                f'<form class="inline" method="post" action="/snmp">'
+                f'<form class="inline" method="post" action="/snmp" '
+                f'data-confirm="{esc(t("web.snmp.remove_confirm", address=row.host))}">'
                 f'<input type="hidden" name="do" value="remove">'
                 f'<input type="hidden" name="address" value="{esc(row.host)}">'
                 f'<button type="submit">{esc(t("web.snmp.remove"))}</button></form></td></tr>')
@@ -694,11 +770,14 @@ class Site:
         body.append(
             f'<details class="danger"><summary>{esc(t("web.snmp.forget"))}</summary>'
             f'<p class="note">{esc(t("web.snmp.forget_why"))}</p>'
-            f'<form method="post" action="/snmp">'
+            f'<form method="post" action="/snmp" '
+            f'data-confirm="{esc(t("web.snmp.forget_confirm"))}">'
             f'<input type="hidden" name="do" value="forget">'
             f'<button type="submit">{esc(t("web.snmp.forget_do"))}</button></form></details>')
         body.append(self.audit_section(t))
-        return self.shell("/snmp", t("web.snmp.title"), "".join(body), t=t)
+        # A test or a collect started from here shows its result without a manual reload.
+        refresh = 5 if self.jobs.current is not None else 0
+        return self.shell("/snmp", t("web.snmp.title"), "".join(body), t=t, refresh=refresh)
 
     def audit_section(self, t) -> str:
         """The devices that answered to a well-known community at the last audit."""
@@ -759,8 +838,10 @@ class Site:
         address = (form.get("address") or [""])[0]
         if what not in snmp.ACTIONS:
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
+        if what == "add":
+            return self.add_targets(address, bool(form.get("collect")), user, t)
         try:
-            if what in ("add", "test", "credential"):
+            if what in ("test", "credential"):
                 # A web account may aim the collector only where discovery may go: a stored
                 # credential is never sent to an address the operator did not allow.
                 wanted = normalize_address(address)
@@ -780,10 +861,7 @@ class Site:
             # The state lock is the commands' own: a collect in progress is not written over.
             with self._state_lock(what), closing(self.state_rw()) as repo:
                 now = self.clock.now()
-                if what == "add":
-                    host = snmp.add_target(repo, address, now)
-                    said = t("web.snmp.added", address=host)
-                elif what == "remove":
+                if what == "remove":
                     host = snmp.remove_target(repo, address)
                     said = t("web.snmp.removed", address=host)
                 elif what == "forget":
@@ -802,6 +880,45 @@ class Site:
             return self._snmp_answer(t, t("web.do.busy"), "failed")
         log.info("snmp: %s %s by %s", what, address, user or "an anonymous reader")
         return self._snmp_answer(t, said)
+
+    def add_targets(self, text: str, collect: bool, user: str, t) -> tuple[int, str, bytes]:
+        """POST /snmp do=add: one address, several, or a small network; then, if asked, a
+        collect of just those, so that an audit sees them without waiting for the schedule."""
+        try:
+            hosts = snmp.expand_addresses(text)
+        except ManualError as exc:
+            return self._snmp_answer(t, str(exc), "failed")
+        refused = {}
+        for host in hosts:
+            reason = scanpage.refusal(self.loaded.cfg, host)
+            if reason:
+                refused[host] = reason
+        allowed = [host for host in hosts if host not in refused]
+        if not allowed:
+            host, reason = next(iter(refused.items()))
+            return self._snmp_answer(t, t("web.snmp.refused", address=host, reason=reason),
+                                     "failed")
+        try:
+            with self._state_lock("add"), closing(self.state_rw()) as repo:
+                now = self.clock.now()
+                for host in allowed:
+                    snmp.add_target(repo, host, now)
+        except LockBusy:
+            return self._snmp_answer(t, t("web.do.busy"), "failed")
+        log.info("snmp: add %s by %s", " ".join(allowed) if len(allowed) < 6
+                 else f"{len(allowed)} addresses ({allowed[0]}…)", user or "an anonymous reader")
+        said = (t("web.snmp.added", address=allowed[0]) if len(allowed) == 1
+                else t("web.snmp.added_many", count=len(allowed)))
+        if refused:
+            said += " " + t("web.snmp.some_refused", count=len(refused),
+                            first=next(iter(refused)), reason=next(iter(refused.values())))
+        if collect:
+            extra = tuple(word for host in allowed for word in ("--device", host))
+            if self.jobs.start("collect", user, extra=extra) is None:
+                said += " " + t("web.do.busy")
+            else:
+                said += " " + t("web.snmp.collecting")
+        return self._snmp_answer(t, said, "warn" if refused else "ok")
 
     def _snmp_answer(self, t, message: str, tone: str = "ok") -> tuple[int, str, bytes]:
         status = HTTPStatus.OK if tone == "ok" else HTTPStatus.BAD_REQUEST
@@ -994,7 +1111,8 @@ class Site:
             return self.asset(path.removeprefix("/static/"))
         if path == "/healthz":
             return HTTPStatus.OK, "text/plain; charset=utf-8", b"ok\n"
-        if self.guarded and self.sessions.user_of(token) is None:
+        self.serving(self.sessions.user_of(token) if self.guarded else None)
+        if self.guarded and self.request.user is None:
             self.log_refusal(token, path)
             if path == "/login":
                 return HTTPStatus.OK, html_type, self.login_page(t=t)
@@ -1003,11 +1121,10 @@ class Site:
             return HTTPStatus.SEE_OTHER, "/login?next=" + quote(safe_target(target), safe=""), b""
         if path == "/login":
             return HTTPStatus.SEE_OTHER, "/", b""       # already signed in
-        who = self.sessions.user_of(token)
+        who = self.request.user
         if path == "/snmp":
             if not self.manageable:
-                return (HTTPStatus.NOT_FOUND, html_type,
-                        self.shell("/", t("web.not_found"), "", t=t))
+                return self.refusal_page(t, self.guarded and self.loaded.cfg.web.actions)
             if not self.sessions.confirmed(token):
                 return HTTPStatus.OK, html_type, self.confirm_page(t)
             return HTTPStatus.OK, html_type, self.snmp_page(t)
@@ -1021,16 +1138,15 @@ class Site:
         if path.startswith("/download/"):
             return self.download(path.removeprefix("/download/"))
         if path in (IMPORT_PATH, TEMPLATE_PATH) and not self.writable:
-            return (HTTPStatus.NOT_FOUND, html_type,
-                    self.shell("/", t("web.not_found"), "", t=t))
+            return self.refusal_page(t, self.guarded)
         if path == IMPORT_PATH:
             return self.import_page(t)
         if path == TEMPLATE_PATH:
             return HTTPStatus.OK, CONTENT_TYPES[".csv"], self.import_template()
         if path == "/scan":
             if not self.scannable:
-                return (HTTPStatus.NOT_FOUND, html_type,
-                        self.shell("/", t("web.not_found"), "", t=t))
+                return self.refusal_page(t, self.guarded and self.loaded.cfg.web.actions
+                                         and self.loaded.cfg.web.nmap)
             return self.scan_page((query.get("address") or [""])[0], t)
         if path == "/node":
             mac = (query.get("mac") or [""])[0]
@@ -1047,6 +1163,12 @@ class Site:
             return self.ports_page(query, t)
         if path == "/topology":
             return HTTPStatus.OK, html_type, self.topology_page(query, t)
+        if path == "/" and not self.loaded.paths.state_file.exists():
+            # Nothing collected yet, ever: the first page says what to do, not "no state".
+            return (HTTPStatus.OK, html_type,
+                    self.shell("/", t("tab.devices"),
+                               self.read_only_banner(t) + self.first_steps(t),
+                               t("status.never"), t=t))
         with closing(self.state()) as repo:
             subtitle = pages.summary(self.loaded, repo, now, t)
             if path == "/":
@@ -1078,9 +1200,24 @@ class Site:
             link, column = "/scan?address=", 1   # the address of a device opens its scan page
         extra = (f'<a class="btn right" href="{IMPORT_PATH}">{esc(t("web.import.link"))}</a>'
                  if path == "/nodes" and self.writable else "")
+        if path == "/files" and table.rows:
+            extra = (f'<a class="btn right" href="/download/{pages.BUNDLE}" download>'
+                     f'{esc(t("web.files.bundle"))}</a>')
+        before = ""
+        if path == "/":
+            before = self.read_only_banner(t) + ("" if table.rows else self.first_steps(t))
         return (HTTPStatus.OK, html_type,
                 self.table_page(path, title, table, subtitle, link, t, column, extra=extra,
-                                disagreeing_only=bool(query.get("disagree"))))
+                                disagreeing_only=bool(query.get("disagree")), before=before))
+
+    def refusal_page(self, t, exists: bool) -> tuple[int, str, bytes]:
+        """404 for a page this site does not offer; 403, saying why, for one the reader's role
+        does not reach (it exists for others, and hiding that would only puzzle the reader)."""
+        html_type = "text/html; charset=utf-8"
+        if not exists:
+            return HTTPStatus.NOT_FOUND, html_type, self.shell("/", t("web.not_found"), "", t=t)
+        body = f'<p class="note">{esc(t("web.role.refused", role=self.role() or "-"))}</p>'
+        return HTTPStatus.FORBIDDEN, html_type, self.shell("/", t("web.role.title"), body, t=t)
 
     def asset(self, name: str) -> tuple[int, str, bytes]:
         if name not in ASSETS:
@@ -1088,8 +1225,23 @@ class Site:
         data = resources.files("snowth_my_net.web.assets").joinpath(name).read_bytes()
         return HTTPStatus.OK, ASSETS[name], data
 
+    def bundle(self) -> bytes:
+        """Every exported file there is, in one zip: what an audit hands over at the end."""
+        import io
+        import zipfile
+
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name in pages.DOWNLOADS:
+                path = self.loaded.paths.output_dir / name
+                if path.is_file():
+                    archive.write(path, name)
+        return buffer.getvalue()
+
     def download(self, name: str) -> tuple[int, str, bytes]:
         """One of the exported files, by name only: no path is ever taken from the request."""
+        if name == pages.BUNDLE:
+            return HTTPStatus.OK, "application/zip", self.bundle()
         if name not in pages.DOWNLOADS:
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
         path = self.loaded.paths.output_dir / name
@@ -1098,6 +1250,28 @@ class Site:
         except OSError:
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
         return HTTPStatus.OK, CONTENT_TYPES.get(Path(name).suffix, "application/octet-stream"), data
+
+
+def same_origin(origin: str, host_header: str) -> bool:
+    """The page that sent a form is this site: same host and, when the Host header names a
+    port, the same port (another service of the same machine is another site). Behind the TLS
+    front, which forwards the host without its port, the host alone is compared."""
+    try:
+        parsed, own = urlparse(origin), urlparse("//" + host_header)
+        if parsed.hostname is None or parsed.hostname != own.hostname:
+            return False
+        if own.port is None:
+            return True
+        default = {"http": 80, "https": 443}.get(parsed.scheme)
+        return (parsed.port or default) == own.port
+    except ValueError:                     # a port that is not a number
+        return False
+
+
+def content_length(headers) -> int | None:
+    """The declared body size, or None when it is not a plain non-negative integer."""
+    text = (headers.get("Content-Length") or "0").strip()
+    return int(text) if text.isdigit() else None
 
 
 def esc(value: object) -> str:
@@ -1185,7 +1359,7 @@ class Handler(BaseHTTPRequestHandler):
             own_null = origin == "null" and site == "same-origin"
             if (site and site not in ("same-origin", "none")) or (
                     origin is not None and not own_null
-                    and urlparse(origin).hostname != host):
+                    and not same_origin(origin, self.headers.get("Host") or "")):
                 self.send_error(HTTPStatus.FORBIDDEN, "cross-site request refused")
                 return True
         return False
@@ -1214,9 +1388,13 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("%s failed", parsed.path)
             status, content_type = HTTPStatus.INTERNAL_SERVER_ERROR, "text/plain; charset=utf-8"
             body = b"internal error; see the logs\n"
-        self.finish_response(status, content_type, body,
-                             filename="names-template.csv"
-                             if parsed.path == TEMPLATE_PATH and status == HTTPStatus.OK else "")
+        filename = ""
+        if status == HTTPStatus.OK and parsed.path == TEMPLATE_PATH:
+            filename = "names-template.csv"
+        elif status == HTTPStatus.OK and parsed.path == "/download/" + pages.BUNDLE:
+            stamp = self.server.site.clock.now()
+            filename = f"snowth-export-{local_time(stamp).replace(' ', '_').replace(':', '')}.zip"
+        self.finish_response(status, content_type, body, filename=filename)
 
     def do_POST(self) -> None:             # name imposed by BaseHTTPRequestHandler
         """Only the login and logout forms; every page itself stays a GET. A failure answers
@@ -1232,11 +1410,19 @@ class Handler(BaseHTTPRequestHandler):
                                  b"internal error; see the logs\n")
 
     def post(self) -> None:
+        if content_length(self.headers) is None:
+            self.close_connection = True
+            self.send_error(HTTPStatus.BAD_REQUEST, "bad Content-Length")
+            return
+        # An answer given before the body is read (a refusal, a redirect) leaves that body on
+        # the socket, where it would be read as the next request: such a connection is closed.
+        self.close_connection = bool(content_length(self.headers))
         if self.refused(True):
             return
         site = self.server.site
         parsed = urlparse(self.path)
         token = parse_cookie(self.headers.get("Cookie"))
+        site.serving(site.sessions.user_of(token) if site.guarded else None)
         if parsed.path not in ("/login", "/logout", "/password", "/name", "/action",
                                "/snmp", "/confirm", "/scan", *IMPORT_POSTS):
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -1244,7 +1430,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path in ("/snmp", "/confirm"):
             self.manage(parsed.path, token)
             return
-        if not site.writable:                  # no account: read-only, nothing is accepted
+        if not site.guarded:                   # no account: read-only, nothing is accepted
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if parsed.path in ("/name", "/action", "/scan", *IMPORT_POSTS) and (
@@ -1259,6 +1445,11 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path in ("/name", "/action", "/scan", *IMPORT_POSTS) and site.must_change(
                 site.sessions.user_of(token)):
             self.finish_response(HTTPStatus.SEE_OTHER, "/password", b"")   # as the pages do
+            return
+        if parsed.path in ("/name", "/action", "/scan", *IMPORT_POSTS) and not site.writable:
+            log.warning("refused %s to %r: role %s", parsed.path,
+                        site.sessions.user_of(token), site.role() or "none")
+            self.send_error(HTTPStatus.FORBIDDEN, "your role does not allow this")
             return
         if parsed.path in IMPORT_POSTS:
             self.import_upload(site, parsed.path)
@@ -1301,11 +1492,15 @@ class Handler(BaseHTTPRequestHandler):
         site = self.server.site
         lang = site.translator(parse_cookie(self.headers.get("Cookie"), LANG_COOKIE))
         user = site.sessions.user_of(token)
-        if not site.manageable:
+        if not (site.guarded and site.loaded.cfg.web.actions):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if user is None:
             self.finish_response(HTTPStatus.SEE_OTHER, "/login", b"")
+            return
+        if not site.manageable:
+            log.warning("refused %s to %r: role %s", path, user, site.role() or "none")
+            self.send_error(HTTPStatus.FORBIDDEN, "your role does not allow this")
             return
         if site.must_change(user):
             self.finish_response(HTTPStatus.SEE_OTHER, "/password", b"")
@@ -1326,7 +1521,7 @@ class Handler(BaseHTTPRequestHandler):
         """POST /import and /import/log: a file is too big for the small form reader, so these
         have their own limit (a file travelling back in a field is a little bigger than itself)."""
         lang = site.translator(parse_cookie(self.headers.get("Cookie"), LANG_COOKIE))
-        length = int(self.headers.get("Content-Length") or 0)
+        length = content_length(self.headers) or 0
         if length > 3 * MAX_IMPORT_BYTES + 8192:
             self.close_connection = True        # the body is not read: do not keep the socket
             self.finish_response(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "text/plain; charset=utf-8",
@@ -1346,7 +1541,10 @@ class Handler(BaseHTTPRequestHandler):
         self.finish_response(*site.import_apply(form, lang))
 
     def read_form(self) -> dict:
-        length = min(int(self.headers.get("Content-Length") or 0), MAX_FORM_BYTES)
+        declared = content_length(self.headers) or 0
+        if declared > MAX_FORM_BYTES:          # what is left unread must not become a request
+            self.close_connection = True
+        length = min(declared, MAX_FORM_BYTES)
         if length <= 0:
             return {}
         return parse_qs(self.rfile.read(length).decode("utf-8", errors="replace"))

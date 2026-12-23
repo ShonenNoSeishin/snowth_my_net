@@ -124,7 +124,10 @@ def test_empty_state_explains_what_to_do(tmp_path):
 def test_no_state_yet_is_a_service_unavailable(tmp_path):
     site = Site(make_loaded(tmp_path), FixedClock())
     with pytest.raises(Exception, match="no state yet"):
-        site.respond("/", {})
+        site.respond("/nodes", {})
+    # the first page is the exception: it says what to do before the first collect
+    status, _type, body = site.respond("/", {}, lang="en")
+    assert status == 200 and b"First steps" in body
 
 
 def test_pages_use_the_configured_language(tmp_path, monkeypatch):
@@ -245,7 +248,7 @@ def test_before_the_first_collect_the_page_says_so_over_http(tmp_path):
     thread.start()
     try:
         with pytest.raises(urllib.error.HTTPError) as caught:
-            urllib.request.urlopen(f"http://127.0.0.1:{running.server_address[1]}/")
+            urllib.request.urlopen(f"http://127.0.0.1:{running.server_address[1]}/nodes")
         assert caught.value.code == 503
         assert b"no state yet" in caught.value.read()
     finally:

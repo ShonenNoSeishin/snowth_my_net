@@ -18,6 +18,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from snowth_my_net.export.atomic import fresh_temp
 from snowth_my_net.export.csvout import formula_safe
 from snowth_my_net.snmp.values import normalize_mac
 
@@ -108,11 +109,9 @@ class Names:
 
     def _write(self, names: dict[str, dict[str, str]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_name(self.path.name + ".new")
         text = json.dumps({"version": FORMAT, "names": names}, indent=2, sort_keys=True,
                           ensure_ascii=False) + "\n"
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
-                     stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP)
+        fd, temp = fresh_temp(self.path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as out:
                 out.write(text)

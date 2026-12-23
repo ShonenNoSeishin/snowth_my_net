@@ -42,6 +42,10 @@ class DeviceSettings:
     ha_mode: str | None = None
     disabled: bool = False
     sources: dict[str, str] = field(default_factory=dict)
+    # The credential was chosen for this one address (by hand, or a /32 or /128 entry), not
+    # for a whole network: only such a choice lets an unscoped credential reach an address a
+    # neighbour announced. A CIDR entry is a rule about a range, which a neighbour can enter.
+    credential_for_host: bool = False
 
     def feature(self, name: str) -> str:
         return self.features.get(name, "auto")
@@ -90,6 +94,8 @@ def settings_for(cfg: Config, address: str,
             value = getattr(ov, attr)
             if value is not None:
                 s.set(attr, value, SOURCE_CONFIG)
+                if attr == "credential":
+                    s.credential_for_host = ov.address.prefixlen == ov.address.max_prefixlen
         for feat in FEATURES:
             value = getattr(ov.features, feat)
             if value is not None:
@@ -105,6 +111,8 @@ def settings_for(cfg: Config, address: str,
             key = address
         for setting, value in (manual.get(key) or {}).items():
             s.set(setting, value, SOURCE_MANUAL)
+            if setting == "credential":
+                s.credential_for_host = bool(value)
     return s
 
 

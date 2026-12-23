@@ -16,8 +16,9 @@ name: snowth_my_net
 x-hardening: &hardening
   read_only: true
   tmpfs:
-    - /tmp
+    - /tmp:rw,noexec,nosuid,nodev,size=256m
   cap_drop: [ALL]
+  pids_limit: 256
   security_opt:
     - "no-new-privileges:true"
   init: true
@@ -99,14 +100,25 @@ services:
       TZ: ${TZ:-UTC}
       SNOWTH_HTTPS_PORT: ${SNOWTH_HTTPS_PORT:-8443}    # for the redirect from the clear port
       SNOWTH_TLS_HOSTS: ${SNOWTH_TLS_HOSTS:-localhost,127.0.0.1}
+    # SNOWTH_BIND=127.0.0.1 keeps the interface to this machine (a laptop on a network that
+    # is not yours); the default publishes it on every address of the host, as before.
     ports:
-      - "${SNOWTH_HTTP_PORT:-8080}:80"                 # redirects to the address below
-      - "${SNOWTH_HTTPS_PORT:-8443}:443"
+      - "${SNOWTH_BIND:-0.0.0.0}:${SNOWTH_HTTP_PORT:-8080}:80"   # redirects to the address below
+      - "${SNOWTH_BIND:-0.0.0.0}:${SNOWTH_HTTPS_PORT:-8443}:443"
     volumes:
       - certs_web:/etc/nginx/certs
     depends_on:
       - web
     restart: unless-stopped
+    # The only container reached from the network: read-only, and only the rights the nginx
+    # master needs (bind 80/443, hand the workers to the nginx user, own its temp folders).
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m
+      - /var/cache/nginx:rw,nosuid,nodev,size=16m
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    pids_limit: 128
     security_opt:
       - "no-new-privileges:true"
     init: true

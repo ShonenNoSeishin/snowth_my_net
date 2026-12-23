@@ -78,6 +78,29 @@ fails without it. "Done" items are in commit `1a07b93`.
 ## Open
 - Wording: the scan refusal reason (`outside discovery.allowed`) is still an English config key.
 
+## Review of 2026-12-23 (security, rights, dependencies, usability)
+Done: web roles (viewer / operator / admin, push admin-only); a `devices:` pin on a network no
+longer lifts the neighbour rule (only a pin for one host does), and `check` follows that rule too;
+one-hop reading of `X-Forwarded-For`; IPv6 guessers grouped per /64; sessions capped per account;
+Origin compared with the port; malformed or unread bodies close the connection; exclusive temp
+files for the private stores, state DB created 0640; warning on writable extensions; hardened,
+pinned nginx with forward-secret TLS only; `noexec` tmpfs and pid limits; `pyasn1>=0.6.5`,
+`dnspython>=2.9.2`, `pip-audit` in the release check; several addresses or a /24 at once on the
+SNMP page with "collect them now"; one zip of all exports (ports.csv was not downloadable);
+first steps and a read-only banner on an empty site; advice on the Unreachable page; confirmations
+before remove / forget; statuses and origins translated; nav wraps on phones.
+
+Left open, on purpose:
+- The one-time password goes to stderr, hence to `docker compose logs` (json-file, rotated). It is
+  valid until first used; reading Docker logs already needs Docker rights. A file in the state
+  dir would change the documented first-login step.
+- scrypt `N=2**14`; OWASP asks 2**17 (128 MiB per check). Raise with a `maxmem` and a slower suite.
+- No lock file with hashes; base images pinned by tag, not by digest. Rebuild with `--pull`
+  regularly (`docker compose build --pull`), the image's nmap comes from Debian.
+- Credentials cannot be created from the web (config and secrets are mounted read-only): a CLI
+  `credential add` writing the secret file is the next step for on-site audits, with `init --audit`.
+- A device page (identity, credential, last error, ports, buttons) and a live job progress feed.
+
 ## Not audited
 Nothing left in the list of 2026-10-09 (`web/*`, `tui/*`, `entity.py`, `system.py`, `explain.py` were
 read on 2026-10-16). `snmp/values.py` was read where those files lead to it.

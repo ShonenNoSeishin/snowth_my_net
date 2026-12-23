@@ -417,10 +417,12 @@ class Collector:
         params = snmp_params(settings)
         from_neighbor = planned.origin == "neighbor"
         cands = candidates_for(r.target.ip, self.credentials, planned.remembered_credential,
-                               settings.credential, scoped_only=from_neighbor)
+                               settings.credential, scoped_only=from_neighbor,
+                               for_host=settings.credential_for_host)
         if not cands:
             r.error = no_candidate_message(
-                self.credentials, from_neighbor and not settings.credential)
+                self.credentials, from_neighbor and not (settings.credential
+                                                         and settings.credential_for_host))
             return
         result = await probe(self.pool, r.target, cands, params, settings.snmp.probe_timeout,
                              IDENTITY_ESSENTIAL, IDENTITY_OPTIONAL)

@@ -27,9 +27,9 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | SNMP | quelles adresses sont interrogées, avec quel identifiant, et pourquoi l'une ne répond pas (un compte et son mot de passe redemandé) |
 | Liens | les liens physiques trouvés par LLDP/CDP, comme `links.csv` |
 | Topologie | les mêmes liens dessinés : équipements en boîtes, liens en traits, l'équipement le mieux connecté en haut |
-| Inaccessibles | ce qui ne peut pas être interrogé en SNMP, quels voisins ne le sont pas, quels nœuds n'annoncent aucun nom — chacun avec ce qui a été essayé et pourquoi pas |
+| Inaccessibles | ce qui ne peut pas être interrogé en SNMP, quels voisins ne le sont pas, quels nœuds n'annoncent aucun nom — chacun avec ce qui a été essayé, pourquoi pas, et quoi tenter |
 | Collectes | les 50 dernières exécutions, leur état et le nombre d'équipements qui ont répondu |
-| Fichiers | les fichiers exportés présents dans le répertoire de sortie, à télécharger |
+| Fichiers | les fichiers exportés présents dans le répertoire de sortie, à télécharger un par un ou tous ensemble dans `snowth-export.zip` |
 | Documentation | l'essentiel dans l'interface, dans sa langue : lire le tableau Nœuds, MAC locaux, adresses qui changent, ce que contient l'export, les limites. Les manuels complets sont dans `docs/` |
 
 Les heures sont affichées dans le fuseau de la machine qui sert la page (`TZ`, réglé dans
@@ -177,6 +177,12 @@ balayage, ou la main), l'identifiant choisi pour chacune, le résultat de la der
 et, en cas d'échec, la raison. De là vous pouvez ajouter une adresse, en retirer une, en épingler
 une à un identifiant — ou laisser l'outil les essayer tous — et en tester une, ce qui lance une
 collecte pour cette seule adresse.
+
+Le champ d'adresse accepte une adresse, plusieurs séparées par des virgules ou des espaces, ou un
+réseau jusqu'à un /24 (`192.0.2.0/28` vaut pour ses hôtes) : ce qui sort de `discovery.allowed`
+est écarté et nommé. Avec **les collecter maintenant** coché, une collecte de ces seules adresses
+démarre tout de suite : un audit les voit sans attendre la planification. Retirer une adresse, et
+vider la mémoire MAC et ARP, demandent d'abord une confirmation.
 
 **Une communauté n'est jamais affichée ici**, et ne quitte jamais son fichier : l'état garde le
 *nom* d'un identifiant, jamais sa valeur, et cette page ne lit rien d'autre. Les identifiants
@@ -334,6 +340,24 @@ un copier-coller depuis le terminal, ou les invites de la commande collées avec
 **au démarrage**, avec le nom du compte : l'interface ne se rabat jamais sur un service sans
 authentification.
 
+### Rôles
+
+Chaque compte a un `role`, `admin` sauf si la configuration dit autre chose :
+
+| Rôle | Peut |
+|---|---|
+| `viewer` | lire toutes les pages, télécharger les fichiers exportés, changer son propre mot de passe |
+| `operator` | la même chose, et nommer des MAC, importer des noms, utiliser les boutons de la page Collectes |
+| `admin` | la même chose, et la page SNMP et le scan de ports |
+
+```yaml
+      - name: bob
+        role: viewer
+```
+
+Une page que le rôle n'atteint pas répond 403 et dit quel rôle a le compte ; son lien n'est pas
+affiché. L'en-tête montre qui est connecté et avec quel rôle.
+
 ## Configuration
 
 ```yaml
@@ -415,7 +439,13 @@ Le répertoire d'état est accessible en écriture parce que SQLite en a besoin 
 
 La pile Compose répond sur `https://<host>:8443`, et y redirige `http://<host>:8080`. Les deux
 ports se règlent dans `.env` (`SNOWTH_HTTPS_PORT`, `SNOWTH_HTTP_PORT`), et l'interface elle-même
-n'est publiée nulle part : le proxy est la seule porte d'entrée.
+n'est publiée nulle part : le proxy est la seule porte d'entrée. `SNOWTH_BIND=127.0.0.1` ne
+publie les deux ports que sur la boucle locale, pour un portable branché sur le réseau d'un autre.
+
+Le conteneur du proxy tourne en lecture seule, avec les seules capacités dont le maître nginx a
+besoin (`CHOWN`, `SETUID`, `SETGID`, `NET_BIND_SERVICE`), en TLS 1.2 et 1.3 avec uniquement des
+suites AEAD à confidentialité persistante. Son image suit une branche de nginx :
+`docker compose build --pull nginx` prend les correctifs de cette branche.
 
 Le certificat est **auto-signé**, généré au premier démarrage et conservé dans le volume
 `certs_web`. Dites pour qui avant ce premier démarrage, pour qu'il corresponde au moins à

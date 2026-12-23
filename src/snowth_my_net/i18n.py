@@ -443,6 +443,55 @@ WEB = {
     "web.times": ("Times in {zone}; hover one for the stored UTC value",
                   "Heures en {zone} ; survolez-en une pour la valeur UTC stockée"),
     "web.not_found": ("Nothing here.", "Rien ici."),
+    "web.files.bundle": ("Download everything (zip)", "Tout télécharger (zip)"),
+    "web.start.title": ("First steps", "Premiers pas"),
+    "web.start.credential": ("Declare an SNMP credential in the configuration (credentials:, "
+                             "its secret in a file of secrets_dir).",
+                             "Déclarer un identifiant SNMP dans la configuration "
+                             "(credentials:, son secret dans un fichier de secrets_dir)."),
+    "web.start.address": ("Give at least one address to poll: discovery.seeds, or by hand.",
+                          "Donner au moins une adresse à interroger : discovery.seeds, ou à "
+                          "la main."),
+    "web.start.snmp_page": ("Add addresses on the SNMP page.",
+                            "Ajouter des adresses sur la page SNMP."),
+    "web.start.collect": ("Run a collect; this page fills in as it ends.",
+                          "Lancer une collecte ; cette page se remplit quand elle se termine."),
+    "web.readonly.why": ("Read-only: no account is declared, so nothing can be changed from "
+                         "this page. To name devices, add addresses or run a collect, declare "
+                         "one in the configuration:",
+                         "Lecture seule : aucun compte n'est déclaré, rien ne peut donc être "
+                         "changé depuis cette page. Pour nommer, ajouter des adresses ou lancer "
+                         "une collecte, déclarez-en un dans la configuration :"),
+    "web.readonly.then": ("then restart the interface: the first password is printed once on "
+                          "its console.",
+                          "puis redémarrez l'interface : le premier mot de passe est affiché "
+                          "une fois sur sa console."),
+    "advice.scope": ("give a credential a scope that covers it, or add the address by hand",
+                     "donner à un identifiant une portée qui la couvre, ou ajouter l'adresse à "
+                     "la main"),
+    "advice.credential": ("declare a credential whose scope covers it",
+                          "déclarer un identifiant dont la portée la couvre"),
+    "advice.silent": ("check the community and the SNMP ACL of the device (it must allow this "
+                      "host), or pin another credential on the SNMP page",
+                      "vérifier la communauté et l'ACL SNMP de l'équipement (elle doit "
+                      "autoriser cet hôte), ou épingler un autre identifiant sur la page SNMP"),
+    "advice.allowed": ("add its network to discovery.allowed to follow it",
+                       "ajouter son réseau à discovery.allowed pour le suivre"),
+    "advice.no_mgmt": ("add its address by hand on the SNMP page if it should be polled",
+                       "ajouter son adresse à la main sur la page SNMP s'il doit être "
+                       "interrogé"),
+    "advice.follow": ("set discovery.follow_neighbors to true",
+                      "mettre discovery.follow_neighbors à true"),
+    "advice.v3": ("check the SNMPv3 user, its keys and its protocols on the device",
+                  "vérifier l'utilisateur SNMPv3, ses clés et ses protocoles sur l'équipement"),
+    "web.role.viewer": ("viewer", "lecteur"),
+    "web.role.operator": ("operator", "opérateur"),
+    "web.role.admin": ("admin", "admin"),
+    "web.role.title": ("Not for your role", "Pas pour votre rôle"),
+    "web.role.refused": ("Your account has the role {role}: this page needs more. Ask an "
+                         "administrator to change the role in web.auth.users.",
+                         "Votre compte a le rôle {role} : cette page demande davantage. "
+                         "Demandez à un administrateur de changer le rôle dans web.auth.users."),
     "web.how": ("How to read this table", "Comment lire ce tableau"),
     "web.columns": ("Columns", "Colonnes"),
     "web.columns.reset": ("Reset the widths", "Réinitialiser les largeurs"),
@@ -829,6 +878,32 @@ WEB = {
                            "Run a collect to fill them again.",
                            "Oubliées : {fdb} observation(s) MAC, {arp} entrée(s) ARP. "
                            "Lancez une collecte pour les reconstituer."),
+    "web.snmp.remove_confirm": ("Stop polling {address}? Its device and the settings made by "
+                                "hand for it are removed; an address from seeds comes back at "
+                                "the next collect.",
+                                "Ne plus interroger {address} ? Son équipement et les réglages "
+                                "faits à la main pour lui sont supprimés ; une adresse venant "
+                                "des graines revient à la prochaine collecte."),
+    "web.snmp.forget_confirm": ("Empty the whole MAC and ARP memory? This cannot be undone.",
+                                "Vider toute la mémoire MAC et ARP ? C'est irréversible."),
+    "origin.manual": ("by hand", "à la main"),
+    "origin.seed": ("seed", "amorce"),
+    "origin.neighbor": ("neighbour", "voisin"),
+    "origin.sweep": ("sweep", "balayage"),
+    "origin.state": ("remembered", "mémorisée"),
+    "origin.cli": ("command line", "ligne de commande"),
+    "web.snmp.added_many": ("{count} addresses will be polled from the next collect on.",
+                            "{count} adresses seront interrogées dès la prochaine collecte."),
+    "web.snmp.some_refused": ("{count} refused, such as {first}: {reason}.",
+                              "{count} refusée(s), par exemple {first} : {reason}."),
+    "web.snmp.collecting": ("A collect of these addresses has started; see Runs.",
+                            "Une collecte de ces adresses a démarré ; voir Collectes."),
+    "web.snmp.collect_now": ("collect them now", "les collecter maintenant"),
+    "web.snmp.add_help": ("One address, several separated by commas or spaces, or a network "
+                          "up to a /24. Only what discovery.allowed permits is kept.",
+                          "Une adresse, plusieurs séparées par des virgules ou des espaces, ou "
+                          "un réseau jusqu'à un /24. Seul ce que discovery.allowed permet est "
+                          "gardé."),
     "web.snmp.added": ("{address} will be polled from the next collect on.",
                        "{address} sera interrogée dès la prochaine collecte."),
     "web.snmp.removed": ("{address} is no longer polled.",
@@ -1212,6 +1287,8 @@ class Translator:
         self.lang = lang
         self._index = 1 if lang == "fr" else 0
 
-    def __call__(self, key: str, **kwargs: object) -> str:
+    def __call__(self, key: str, default: str | None = None, **kwargs: object) -> str:
+        if default is not None and key not in STRINGS:
+            return default                 # a stored word this table does not translate
         text = STRINGS[key][self._index]
         return text.format(**kwargs) if kwargs else text

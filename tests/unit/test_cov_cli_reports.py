@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -47,7 +48,8 @@ def run(cfg: Path, *argv: str) -> int:
 
 def with_device(tmp_path, name="sw-cov"):
     repo = state(tmp_path)
-    add_device(repo, name=name, last_seen=NOW)
+    # seen now: a fixed date drifts out of the devices dataset's window as the calendar moves
+    add_device(repo, name=name, last_seen=max(NOW, int(time.time())))
     repo.conn.close()
 
 

@@ -19,6 +19,8 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from snowth_my_net.export.atomic import fresh_temp
+
 STORE_NAME = "web_accounts.json"
 FORMAT = 1
 MIN_LENGTH = 8                                   # a password the interface will accept
@@ -75,9 +77,8 @@ class Store:
 
     def _write(self, users: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_name(self.path.name + ".new")
         text = json.dumps({"version": FORMAT, "users": users}, indent=2, sort_keys=True) + "\n"
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, stat.S_IRUSR | stat.S_IWUSR)
+        fd, temp = fresh_temp(self.path, stat.S_IRUSR | stat.S_IWUSR)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as out:
                 out.write(text)

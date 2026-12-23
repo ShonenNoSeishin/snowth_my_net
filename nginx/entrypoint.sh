@@ -7,7 +7,8 @@ PUBLIC_HTTPS_PORT="${SNOWTH_HTTPS_PORT:-8443}"
 TLS_HOSTS="${SNOWTH_TLS_HOSTS:-localhost,127.0.0.1}"
 export PUBLIC_HTTPS_PORT
 
-envsubst '${PUBLIC_HTTPS_PORT}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
+# Rendered on the tmpfs: the image itself is read-only.
+envsubst '${PUBLIC_HTTPS_PORT}' < /etc/nginx/nginx.conf.template > /tmp/nginx.conf
 
 # A self-signed certificate, generated once and kept in a volume. Browsers will warn: it
 # encrypts the session cookie against a passive listener, it does not prove who answers.
@@ -32,4 +33,4 @@ else
   echo "certificate already in place"
 fi
 
-exec nginx -g "daemon off;"
+exec nginx -c /tmp/nginx.conf -g "daemon off;"

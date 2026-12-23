@@ -166,16 +166,17 @@ schedule:
 
 # Web interface: snowth_my_net web (in Docker: the "web" service of compose.yml).
 # web:
-#   bind: 127.0.0.1                # 0.0.0.0 only behind a reverse proxy: it has no login
+#   bind: 127.0.0.1                # 0.0.0.0 only with accounts below, or behind a proxy
 #   port: 8080
 #   node_limit: 2000               # rows sent to the browser on the Nodes page
 #   nmap: false                    # true: scan one address's ports from its page (needs an account)
-#   auth:                          # without users: no login (loopback only)
+#   auth:                          # without users: no login, read-only (loopback only)
 #     session_hours: 12            # idle time before a session ends (use renews it)
 #     session_max_hours: 168       # absolute cap since the login
 #     users:
 #       - name: alice
 #         password_file: web_alice  # snowth_my_net web --hash-password > secrets/web_alice
+#         role: admin               # viewer (reads), operator (+ names, import, buttons), admin
 
 # External programs run after a stage: argument list (never a shell), timeout, clean environment.
 # hooks:

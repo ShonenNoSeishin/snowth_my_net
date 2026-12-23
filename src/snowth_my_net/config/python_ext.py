@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.util
+import os
 import sys
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from snowth_my_net.config.validate import ConfigError, build, parse_duration
+from snowth_my_net.logs import get_logger
+
+log = get_logger("extensions")
 
 ENTRY_POINT_GROUP = "snowth_my_net.extensions"
 
@@ -56,9 +60,33 @@ def _import_file(name: str, path: Path):
     return getattr(module, "extension", None)
 
 
+def loose_permissions(path: Path) -> str | None:
+    """Why someone other than the owner could change this code, or None.
+
+    An extension runs with every right of the service (its secrets included): a file or a
+    directory that the group or anyone may write, or that belongs to another user than the
+    one running it (root aside), lets that someone run code as the service."""
+    if not hasattr(os, "getuid"):
+        return None
+    for item in (path, path.parent):
+        try:
+            info = item.stat()
+        except OSError:
+            continue
+        if info.st_mode & 0o022:
+            return f"{item} is writable by its group or by anyone"
+        if info.st_uid not in (0, os.getuid()):
+            return f"{item} belongs to uid {info.st_uid}, not to this user"
+    return None
+
+
 def find_extension(name: str, directory: Path | None):
     path = directory / f"{name}.py" if directory is not None else None
     if path is not None and path.is_file():
+        why = loose_permissions(path)
+        if why:
+            log.warning("extension %s: %s; it runs with the rights of this service "
+                        "(chmod go-w, or chown it to this user)", name, why)
         return _import_file(name, path), str(path)
     for entry in importlib.metadata.entry_points(group=ENTRY_POINT_GROUP):
         if entry.name == name:
