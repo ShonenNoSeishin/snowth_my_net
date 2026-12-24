@@ -18,6 +18,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from snowth_my_net.i18n import Translator
 from snowth_my_net.logs import get_logger
 
 log = get_logger("web")
@@ -37,7 +38,9 @@ class Job:
     extra: tuple[str, ...] = ()                  # e.g. ("--device", "10.0.0.1"): one address
     finished_at: float | None = None
     exit_code: int | None = None
-    summary: str = ""
+    summary: str = ""                            # in English, for the log
+    said: tuple[str, dict] | None = None         # the same, as a key and its values, for a page
+    outcome: str = ""                            # "failed" when the report says nothing worked
 
     @property
     def running(self) -> bool:
@@ -45,9 +48,21 @@ class Job:
 
     @property
     def status(self) -> str:
+        """ok, partial or failed. The exit code says partial for "not everything answered",
+        which is also "nothing answered": the report tells the two apart, as the Runs table
+        does."""
         if self.running:
             return "running"
+        if self.outcome:
+            return self.outcome
         return {0: "ok", 1: "partial"}.get(self.exit_code or 0, "failed")
+
+    def text(self, t) -> str:
+        """What the command reported, in the reader's language."""
+        if self.said is None:
+            return self.summary
+        key, values = self.said
+        return t(key, **values)
 
     def seconds(self, now: float) -> int:
         return int((self.finished_at or now) - self.started_at)
@@ -96,9 +111,13 @@ class Runner:
             done = subprocess.run(argv, capture_output=True, text=True,        # noqa: S603
                                   timeout=self.timeout + GRACE, check=False)
             job.exit_code = done.returncode           # known before anything reads its output
-            job.summary = summarize(job.what, done)
+            job.said, job.outcome = phrase(job.what, done), outcome(job.what, done)
+            job.summary = (Translator("en")(job.said[0], **job.said[1]) if job.said
+                           else summarize(job.what, done))
         except subprocess.TimeoutExpired:
-            job.exit_code, job.summary = 124, f"stopped after {int(self.timeout + GRACE)} s"
+            job.exit_code = 124
+            job.said = ("job.stopped", {"seconds": int(self.timeout + GRACE)})
+            job.summary = f"stopped after {int(self.timeout + GRACE)} s"
         except OSError as exc:                   # the command could not even be started
             job.exit_code, job.summary = 127, str(exc)
         finally:
@@ -106,6 +125,63 @@ class Runner:
             with self._lock:
                 self.current, self.last = None, job
             log.info("%s from the web interface: %s (%s)", job.what, job.status, job.summary)
+
+
+def _report(done: subprocess.CompletedProcess) -> dict | None:
+    try:
+        payload = json.loads(done.stdout)
+    except (TypeError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def outcome(what: str, done: subprocess.CompletedProcess) -> str:
+    """``failed`` when a collect polled devices and none answered; else ``""`` (the exit code
+    decides)."""
+    payload = _report(done)
+    if what not in ("collect", "discover") or payload is None:
+        return ""
+    stats = payload.get("stats") or {}
+    devices, reachable = stats.get("devices"), stats.get("reachable")
+    if isinstance(devices, int) and devices > 0 and reachable == 0:
+        return "failed"
+    return ""
+
+
+def phrase(what: str, done: subprocess.CompletedProcess) -> tuple[str, dict] | None:
+    """What the command reports, as a translation key and its values; ``None`` when its
+    output is not a report (then the summary's last line is shown as it is)."""
+    payload = _report(done)
+    if payload is None:
+        return None
+    try:
+        if what in ("collect", "discover"):
+            stats = payload.get("stats") or {}
+            return "job.collect", {"reachable": stats.get("reachable", "?"),
+                                   "devices": stats.get("devices", "?"),
+                                   "errors": len(payload.get("errors") or [])}
+        if what == "names":
+            return "job.names", {"answered": payload.get("answered", "?"),
+                                 "nodes": payload.get("nodes", "?")}
+        if what == "scan":
+            hosts = payload.get("hosts") or []
+            if len(hosts) == 1:
+                return "job.scan_one", {"ports": payload.get("open_ports", "?"),
+                                        "address": hosts[0]["address"]}
+            return "job.scan_many", {"ports": payload.get("open_ports", "?"),
+                                     "count": len(hosts)}
+        if what == "audit":
+            return "job.audit", {"exposed": len(payload.get("exposed") or []),
+                                 "checked": payload.get("checked", "?")}
+        if what == "export":
+            return "job.export", {"count": len(payload.get("written") or [])}
+        if what == "push":
+            results = payload.get("results") or []
+            return "job.push", {"ok": sum(1 for r in results if r.get("ok")),
+                                "count": len(results)}
+    except (AttributeError, KeyError, IndexError, TypeError):
+        return "job.odd", {}
+    return None
 
 
 def summarize(what: str, done: subprocess.CompletedProcess) -> str:

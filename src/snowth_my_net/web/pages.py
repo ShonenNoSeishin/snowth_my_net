@@ -19,6 +19,7 @@ from snowth_my_net.merge.nodes import is_link_local
 from snowth_my_net.merge.view import build_view
 from snowth_my_net.snmp.target import split_host_port
 from snowth_my_net.state.repo import Repo
+from snowth_my_net.web.reasons import say
 
 DOWNLOADS = ("devices.csv", "nodes.csv", "links.csv", "ports.csv", "snapshot.json", "map.html",
              "map.dot", "map.mmd")
@@ -81,7 +82,8 @@ def _status_cell(status: str, error: str, t=None) -> Cell:
     reads in the reader's language; the stored word stays one hover away."""
     translated = t is not None and status in ("ok", "partial", "failed", "never")
     shown = t("st." + status) if translated else status
-    return Cell(shown, error, error or status, TONES.get(status, ""))
+    note = say(error, t) if t is not None else error
+    return Cell(shown, note, error or status, TONES.get(status, ""))
 
 
 def devices(loaded: LoadedConfig, repo: Repo, now: int, t) -> Table:
@@ -310,12 +312,13 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
     for row in targets:
         if row.status == "ok":
             continue
-        why = row.error or t("unreach.snmp.never")
+        why = say(row.error, t) or t("unreach.snmp.never")
         if row.failures:
             why += f" · {t('unreach.snmp.failures', count=row.failures)}"
         tried = t("unreach.snmp.tried", credential=row.credential or t("unreach.snmp.every"))
         found["snmp"].append([label["snmp"], row.host, row.device_name, "", tried,
-                              Cell(why, note=_what_to_do(row.error, t), title=why, tone="bad"),
+                              Cell(why, note=_what_to_do(row.error, t), title=row.error or why,
+                                   tone="bad"),
                               When(row.last_attempt)])
 
     # --- neighbours announced and not polled (a neighbour that is a target is a row above)
@@ -334,7 +337,7 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
             continue
         seen.add((rn.remote_name, addresses))
         reason = unpolled_reason(loaded.cfg, rn.obs, manual)
-        why = (Cell(reason, note=_what_to_do(reason, t), title=reason) if reason
+        why = (Cell(say(reason, t), note=_what_to_do(reason, t), title=reason) if reason
                else t("unreach.neighbor.pending"))
         found["neighbor"].append([label["neighbor"], addresses[0] if addresses else "",
                                   rn.remote_name, _mac_of(rn.obs.chassis_id),
@@ -390,7 +393,10 @@ def runs(repo: Repo, t, limit: int = 50) -> Table:
         stats = json.loads(run["stats"] or "{}")
         duration = f"{run['finished_at'] - run['started_at']} s" if run["finished_at"] else "…"
         rows.append([str(run["id"]), run["command"], When(run["started_at"]), duration,
-                     Cell(run["status"] or "running", tone=TONES.get(run["status"] or "", "")),
+                     Cell(t("web.do." + (run["status"] or "running_now"),
+                            default=run["status"] or "running"),
+                          title=run["status"] or "running",
+                          tone=TONES.get(run["status"] or "", "")),
                      f"{stats.get('reachable', '—')}/{stats.get('devices', '—')}"])
     columns = [(t("col.run"), "number"), (t("col.command"), "text"),
                (t("col.started"), "text"), (t("col.duration"), "text"),

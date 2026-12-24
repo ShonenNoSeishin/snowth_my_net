@@ -38,7 +38,7 @@ nav { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; flex: 1;
 nav a { color: var(--muted); text-decoration: none; padding: 2px 0; border-bottom: 2px solid transparent; }
 nav a:hover { color: var(--text); }
 nav a.on { color: var(--text); border-bottom-color: var(--accent); }
-main { max-width: 1400px; margin: 0 auto; padding: 22px 20px 40px; }
+main { max-width: 1760px; margin: 0 auto; padding: 22px 20px 40px; }
 h1 { margin: 0 0 2px; font-size: 21px; font-weight: 650; }
 .subtitle, .count, footer { color: var(--muted); font-size: 12.5px; }
 .subtitle { margin: 0 0 18px; }
@@ -108,14 +108,17 @@ td .note { color: var(--muted); font-size: 12px; }
 /* The whole table must fit: every column has a ceiling, and what does not fit is folded
    (the addresses) or cut with an ellipsis, never pushed off the right edge. */
 td, th { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.col-name, th.col-name { max-width: 16ch; }
-td.col-hostname_manual, th.col-hostname_manual { max-width: 18ch; }
+td.col-name, th.col-name { max-width: 28ch; }
+td.col-hostname_manual, th.col-hostname_manual { max-width: 22ch; }
 td.col-hostname_dns, th.col-hostname_dns { max-width: 18ch; }
 td.col-hostname_probe, th.col-hostname_probe { max-width: 18ch; }
-td.col-description, th.col-description { max-width: 26ch; }
-td.col-vendor, th.col-vendor { max-width: 18ch; }
+td.col-description, th.col-description { max-width: 22ch; }
+td.col-vendor, th.col-vendor { max-width: 14ch; }
 td.col-dns, th.col-dns { max-width: 16ch; }
-td.col-switch, th.col-switch { max-width: 16ch; }
+td.col-switch, th.col-switch { max-width: 27ch; }
+/* Switches of one site share their beginning (Site-Office-SW01, -SW02): when the name does not
+   fit, the cut is on the left, so that the end that tells them apart stays visible. */
+td.col-switch { direction: rtl; text-align: left; }
 td.col-port, th.col-port { max-width: 12ch; }
 td.col-vlan, th.col-vlan { max-width: 7ch; }
 /* The addresses column never clips: it holds a fold that must be able to open. */
@@ -195,8 +198,8 @@ th .grab {
 th .grab:hover { background: var(--accent); opacity: .5; }
 
 /* Which rows the table shows: the inventory, or the inventory plus what is remembered. */
-.views { display: inline-flex; gap: 8px; margin-left: auto; }
-.views a {
+.views { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.views a { white-space: nowrap;
   color: var(--muted); text-decoration: none; font-size: 12.5px; padding: 3px 9px;
   border: 1px solid var(--line); border-radius: 999px;
 }
@@ -289,7 +292,7 @@ form.cell.bad input { border-color: var(--bad); }
 .rename button:hover { border-color: var(--accent); color: var(--accent); }
 .rename .note { color: var(--muted); font-size: 12px; flex-basis: 100%; }
 .rename .error { color: var(--bad); font-size: 13px; flex-basis: 100%; margin: 0; }
-footer { max-width: 1400px; margin: 0 auto; padding: 0 20px 26px; }
+footer { max-width: 1760px; margin: 0 auto; padding: 0 20px 26px; }
 @media (max-width: 600px) { header { position: static; } }
 
 /* The drop-down list is drawn by the browser: give it the page colours, in both themes. */
@@ -550,3 +553,27 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 /* Why an address is silent, and what to try: read in full, never cut by an ellipsis. */
 td.col-why { white-space: normal; max-width: 46ch; }
 td.col-why .note { display: block; margin-top: 2px; white-space: normal; }
+
+/* The state of a device and why it is silent: read in full, as on the Unreachable page. */
+td.col-status { white-space: normal; min-width: 16ch; max-width: 46ch; }
+td.col-status .note { white-space: normal; }
+/* SNMP page: the reason under a state wraps; a cell holding a form is never clipped. */
+table.plain td.text { white-space: normal; max-width: 46ch; }
+table.plain td.text .note { white-space: normal; }
+table.plain td:has(form), table.plain td.doing { max-width: none; overflow: visible; }
+table.plain form.inline select { max-width: 24ch; }
+
+/* On a phone the Unreachable table stacks each row into a card: the reason gets the width of
+   the screen instead of a sliver of a seven-column table. */
+@media (max-width: 700px) {
+  table.stack thead { display: none; }
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: auto; }
+  table.stack tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  table.stack td { max-width: none; white-space: normal; border: 0; padding: 2px 12px; }
+  table.stack td:empty { display: none; }
+  table.stack td::before, table.stack td.ok::before, table.stack td.warn::before,
+  table.stack td.bad::before { content: attr(data-label); display: block; color: var(--muted);
+    font-size: 11px; text-transform: uppercase; letter-spacing: .04em; width: auto;
+    height: auto; background: none; border: 0; border-radius: 0; box-shadow: none;
+    margin: 0; position: static; }
+}

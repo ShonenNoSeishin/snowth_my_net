@@ -19,6 +19,7 @@ import html
 import json
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -75,6 +76,7 @@ from snowth_my_net.web.auth import (
 )
 from snowth_my_net.web.jobs import ACTIONS, Runner
 from snowth_my_net.web.pages import Cell, Editable
+from snowth_my_net.web.reasons import say
 
 LANGUAGES = ("en", "fr")
 LANG_COOKIE = "snowth_lang"
@@ -106,6 +108,7 @@ NAV = (Page("/", "tab.devices"), Page("/ports", "tab.ports"), Page("/nodes", "ta
 SNMP_PAGE = Page("/snmp", "web.snmp.tab")
 ACCOUNTS_PAGE = Page("/accounts", "web.accounts.tab")
 LOCKED_PAGES = ("/snmp", "/accounts")      # the password again before they open
+FLASH_SECONDS = 300                        # a result not shown by then is dropped
 
 
 class Site:
@@ -126,6 +129,10 @@ class Site:
         self.labels = store_for(loaded.paths)      # MAC -> name given by hand
         self.jobs = Runner(str(loaded.paths.config_file), loaded.cfg.general.run_timeout)
         self.writing = threading.Lock()
+        # What a change on the Accounts page has to say, kept for the page it redirects to: a
+        # reload (F5) then shows the page again instead of sending the change twice. In memory
+        # only, one entry per session, a few minutes at most: a one-time password included.
+        self.flashes: dict[str, tuple[float, str, str, tuple[str, str] | None]] = {}
         auth_cfg = loaded.cfg.web.auth
         self.sessions = Sessions(lifetime=auth_cfg.session_hours * 3600,
                                  max_lifetime=auth_cfg.session_max_hours * 3600,
@@ -287,16 +294,18 @@ class Site:
 
     # ----------------------------------------------------------------- login
 
-    def login_page(self, message: str = "", target: str = "/", t=None) -> bytes:
+    def login_page(self, message: str = "", target: str = "/", t=None, user: str = "") -> bytes:
         t = t or self.t
-        error = f'<p class="error">{esc(message)}</p>' if message else ""
+        error = f'<p class="error" role="alert">{esc(message)}</p>' if message else ""
+        # After a refusal the name stays typed and the password field takes the focus.
+        kept = f' value="{esc(user[:64])}"' if user else " autofocus"
         body = (f'<form class="login" method="post" action="/login">'
                 f'<input type="hidden" name="next" value="{esc(target)}">'
                 f'<label for="user">{esc(t("web.user"))}</label>'
-                f'<input id="user" name="user" autocomplete="username" autofocus required>'
+                f'<input id="user" name="user" autocomplete="username" required{kept}>'
                 f'<label for="password">{esc(t("web.password"))}</label>'
                 f'<input id="password" name="password" type="password" '
-                f'autocomplete="current-password" required>'
+                f'autocomplete="current-password" required{" autofocus" if user else ""}>'
                 f'{error}<button type="submit">{esc(t("web.sign_in"))}</button></form>')
         return self.shell("", t("web.sign_in"), body, logged_in=False, t=t)
 
@@ -309,7 +318,8 @@ class Site:
         if waiting > 0:
             log.warning("login refused for %s: too many failures", address)
             return (HTTPStatus.TOO_MANY_REQUESTS, "text/html; charset=utf-8",
-                    self.login_page(t("web.too_many", seconds=int(waiting) + 1), target, t),
+                    self.login_page(t("web.too_many", seconds=int(waiting) + 1), target, t,
+                                    (form.get("user") or [""])[0]),
                     None)
         user = (form.get("user") or [""])[0]
         password = (form.get("password") or [""])[0]
@@ -319,7 +329,7 @@ class Site:
             reason = "no such account" if account is None else "wrong password"
             log.warning("failed login for %r from %s: %s", user[:40], address, reason)
             return (HTTPStatus.UNAUTHORIZED, "text/html; charset=utf-8",
-                    self.login_page(t("web.bad_login"), target, t), None)
+                    self.login_page(t("web.bad_login"), target, t, user), None)
         self.logins.succeeded(address)
         log.info("%s signed in from %s", user, address)
         where = "/password" if account.must_change else target
@@ -483,6 +493,8 @@ class Site:
         head = "".join(f'<th class="{css}"><button type="button">{esc(label)}'
                        '<span class="arrow"></span></button></th>'
                        for (label, _kind), css in zip(table.columns, classes, strict=True))
+        # Each cell names its column, for a phone where some tables stack their cells (CSS).
+        labels = [f' data-label="{esc(label)}"' for label, _kind in table.columns]
         body = []
         for row in table.rows:
             cells = []
@@ -494,7 +506,7 @@ class Site:
                 else:
                     main, note = str(value), ""
                 if isinstance(value, Editable) and self.writable:
-                    cells.append(f'<td class="{kind} write">'
+                    cells.append(f'<td class="{kind} write"{labels[index]}>'
                                  f'{self.name_field(value, t)}</td>')
                     continue
                 text = esc(main)
@@ -511,7 +523,7 @@ class Site:
                              f"<ul>{items}</ul></details>")
                 hover = f' title="{esc(hint)}"' if hint else ""
                 tone = f" {value.tone}" if getattr(value, "tone", "") else ""
-                cells.append(f'<td class="{kind}{tone}"{hover}>{text}</td>')
+                cells.append(f'<td class="{kind}{tone}"{labels[index]}{hover}>{text}</td>')
             body.append("<tr>" + "".join(cells) + "</tr>")
         shown = len(table.rows)
         count = t("web.count", total=table.total)
@@ -544,7 +556,8 @@ class Site:
                     f'<span class="count" id="count">{esc(count)}</span>'
                     f'{columns}<span class="views">{views}</span>{extra}</div>'
                     + (f'<p class="note">{esc(table.note)}</p>' if table.note else ""))
-        table_html = (f'<div class="wrap"><table id="rows"><thead><tr>{head}</tr></thead>'
+        stacked = ' class="stack"' if active == "/unreachable" else ""
+        table_html = (f'<div class="wrap"><table id="rows"{stacked}><thead><tr>{head}</tr></thead>'
                       f'<tbody>{"".join(body)}</tbody></table></div>')
         return self.shell(active, title, before + warning + panel + controls + table_html,
                           subtitle, t=t, refresh=refresh)
@@ -569,7 +582,7 @@ class Site:
             last = self.jobs.last
             said = t("web.do.last", what=t(f"web.do.{last.what}"),
                      status=t(f"web.do.{last.status}"), seconds=last.seconds(now),
-                     detail=last.summary or "-")
+                     detail=last.text(t) or "-")
             state = f'<p class="state {esc(last.status)}">{esc(said)}</p>'
         error = f'<p class="error">{esc(message)}</p>' if message else ""
         return (f'<form class="actions" method="post" action="/action">'
@@ -768,6 +781,7 @@ class Site:
         names = snmp.credential_names(self.loaded)
         with closing(self.state()) as repo:
             rows = snmp.connections(self.loaded, repo)
+        rows.sort(key=lambda row: address_order(row.host))   # 192.168.3.x before .254.x
         body = [f'<p class="intro">{esc(t("web.snmp.intro"))}</p>']
         if message:
             body.append(f'<p class="state notice {esc(tone or "ok")}" role="status">'
@@ -793,7 +807,8 @@ class Site:
                 f'<option value="{esc(name)}"{" selected" if name == row.credential else ""}>'
                 f"{esc(name)}</option>" for name in names)
             tone_class = {"ok": "", "failed": " bad", "never": " bad"}[row.status]
-            detail = f' <span class="note">{esc(row.error)}</span>' if row.error else ""
+            detail = (f' <span class="note" title="{esc(row.error)}">'
+                      f'{esc(say(row.error, t))}</span>' if row.error else "")
             lines.append(
                 f"<tr><td>{esc(row.host)}</td><td>{esc(row.device_name)}</td>"
                 f"<td>{esc(t('origin.' + row.origin, default=row.origin))}</td>"
@@ -979,8 +994,14 @@ class Site:
         role = (form.get("role") or [""])[0]
 
         def answer(key: str, status=HTTPStatus.BAD_REQUEST, tone="failed", secret=None, **kw):
-            return status, html_type, self.accounts_page(t, me, t(key, name=name, **kw), tone,
-                                                         secret)
+            message = t(key, name=name, **kw)
+            if status == HTTPStatus.OK and token:       # done: the page is reached by a GET
+                now = time.monotonic()
+                for key in [k for k, v in self.flashes.items() if now - v[0] > FLASH_SECONDS]:
+                    del self.flashes[key]               # never read: their page was not opened
+                self.flashes[Sessions.bind(token)] = (now, message, tone, secret)
+                return HTTPStatus.SEE_OTHER, "/accounts", b""
+            return status, html_type, self.accounts_page(t, me, message, tone, secret)
 
         if what not in ("add", "role", "reset", "remove"):
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
@@ -1041,6 +1062,11 @@ class Site:
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
         if what == "add":
             return self.add_targets(address, bool(form.get("collect")), user, t)
+        if what in ("test", "credential", "remove"):
+            try:
+                snmp.expand_addresses(address, t)        # an IP, refused in the reader's words
+            except ManualError as exc:
+                return self._snmp_answer(t, str(exc), "failed")
         try:
             if what in ("test", "credential"):
                 # A web account may aim the collector only where discovery may go: a stored
@@ -1049,7 +1075,7 @@ class Site:
                 reason = scanpage.refusal(self.loaded.cfg, wanted)
                 if reason:
                     return self._snmp_answer(t, t("web.snmp.refused", address=wanted,
-                                                  reason=reason), "failed")
+                                                  reason=say(reason, t)), "failed")
             if what == "audit":
                 if self.jobs.start("audit", user) is None:
                     return self._snmp_answer(t, t("web.do.busy"), "failed")
@@ -1086,14 +1112,14 @@ class Site:
         """POST /snmp do=add: one address, several, or a small network; then, if asked, a
         collect of just those, so that an audit sees them without waiting for the schedule."""
         try:
-            hosts = snmp.expand_addresses(text)
+            hosts = snmp.expand_addresses(text, t)
         except ManualError as exc:
             return self._snmp_answer(t, str(exc), "failed")
         refused = {}
         for host in hosts:
             reason = scanpage.refusal(self.loaded.cfg, host)
             if reason:
-                refused[host] = reason
+                refused[host] = say(reason, t)
         allowed = [host for host in hosts if host not in refused]
         if not allowed:
             host, reason = next(iter(refused.items()))
@@ -1336,6 +1362,10 @@ class Site:
                 return HTTPStatus.SEE_OTHER, "/password", b""
             if not self.sessions.confirmed(token):
                 return HTTPStatus.OK, html_type, self.confirm_page(t, target="/accounts")
+            flash = self.flashes.pop(Sessions.bind(token or ""), None)
+            if flash is not None and time.monotonic() - flash[0] < FLASH_SECONDS:
+                _at, message, tone, secret = flash
+                return HTTPStatus.OK, html_type, self.accounts_page(t, who, message, tone, secret)
             return HTTPStatus.OK, html_type, self.accounts_page(t, who)
         if path == "/password":
             if not self.guarded:
@@ -1425,7 +1455,8 @@ class Site:
         html_type = "text/html; charset=utf-8"
         if not exists:
             return HTTPStatus.NOT_FOUND, html_type, self.shell("/", t("web.not_found"), "", t=t)
-        body = f'<p class="note">{esc(t("web.role.refused", role=self.role() or "-"))}</p>'
+        role = t("web.role." + self.role()) if self.role() in WEB_ROLES else "-"
+        body = f'<p class="note">{esc(t("web.role.refused", role=role))}</p>'
         return HTTPStatus.FORBIDDEN, html_type, self.shell("/", t("web.role.title"), body, t=t)
 
     def asset(self, name: str) -> tuple[int, str, bytes]:
@@ -1488,6 +1519,15 @@ def content_length(headers) -> int | None:
     if len(values) > 1 or not (text.isascii() and text.isdigit()) or len(text) > 12:
         return None
     return int(text)
+
+
+def address_order(text: str) -> tuple:
+    """Addresses in numeric order (IPv4 first), anything else after them, as text."""
+    try:
+        parsed = ip_address(text)
+    except ValueError:
+        return (2, 0, text)
+    return (0 if parsed.version == 4 else 1, int(parsed), text)
 
 
 def esc(value: object) -> str:

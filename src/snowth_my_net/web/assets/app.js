@@ -282,3 +282,13 @@
     });
   });
 })();
+
+// Escape closes an open menu (the column chooser, a folded list) and gives the focus back to it.
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "Escape") { return; }
+  document.querySelectorAll("details[open].cols, details[open].more").forEach(function (open) {
+    open.open = false;
+    var summary = open.querySelector("summary");
+    if (summary) { summary.focus(); }
+  });
+});

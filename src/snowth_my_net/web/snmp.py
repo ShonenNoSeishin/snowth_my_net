@@ -80,28 +80,38 @@ def credential_names(loaded: LoadedConfig) -> list[str]:
 MAX_ADDED = 256                     # one form at a time: a /24, or a list of that many
 
 
-def expand_addresses(text: str) -> list[str]:
+def expand_addresses(text: str, t=None) -> list[str]:
     """The addresses a reader typed: one, several (commas, spaces or lines between them), or
-    a network such as 192.0.2.0/24, which stands for its hosts. Order kept, duplicates gone."""
+    a network such as 192.0.2.0/24, which stands for its hosts. Order kept, duplicates gone.
+    ``t`` words the refusals in the reader's language (English without it)."""
     import ipaddress
+
+    def refuse(key: str, english: str, **values) -> ManualError:
+        return ManualError(t(key, **values) if t is not None else english.format(**values))
 
     found: list[str] = []
     for item in text.replace(",", " ").split():
         if "/" in item:
             try:
                 network = ipaddress.ip_network(item, strict=False)
-            except ValueError as exc:
-                raise ManualError(f"{item!r} is not an IP address or a network") from exc
+            except ValueError:
+                raise refuse("web.snmp.bad_network", "'{item}' is not an IP address or a "
+                             "network", item=item) from None
             if network.num_addresses > MAX_ADDED:
-                raise ManualError(f"{item}: at most {MAX_ADDED} addresses at once (a /24)")
+                raise refuse("web.snmp.too_big", "{item}: at most {max} addresses at once "
+                             "(a /24)", item=item, max=MAX_ADDED)
             found += [str(host) for host in (network.hosts() if network.num_addresses > 2
                                              else network)]
         else:
-            found.append(normalize_address(item))
+            try:
+                found.append(normalize_address(item))
+            except ManualError:
+                raise refuse("web.snmp.bad_address", "'{item}' is not an IP address",
+                             item=item) from None
         if len(found) > MAX_ADDED:
-            raise ManualError(f"at most {MAX_ADDED} addresses at once")
+            raise refuse("web.snmp.too_many", "at most {max} addresses at once", max=MAX_ADDED)
     if not found:
-        raise ManualError("no address given")
+        raise refuse("web.snmp.no_address", "no address given")
     return list(dict.fromkeys(found))
 
 

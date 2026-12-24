@@ -61,7 +61,7 @@ def body(t, address: str, stored: dict | None, job, message: str, can_scan: bool
             state = f'<p class="state running">{esc(said)}</p>'
         elif job is not None:
             said = t("web.do.last", what=t("web.do.scan"), status=t(f"web.do.{job.status}"),
-                     seconds=job.seconds(now), detail=job.summary or "-")
+                     seconds=job.seconds(now), detail=job.text(t) or "-")
             state = f'<p class="state {esc(job.status)}">{esc(said)}</p>'
         warning = "" if installed() else f'<p class="error">{esc(t("web.scan.no_nmap"))}</p>'
         parts.append(
