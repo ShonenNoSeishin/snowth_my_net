@@ -207,3 +207,23 @@ def test_an_admin_demoted_meanwhile_changes_nothing(site_with_roles):
     status, _type, _body = site.manage_accounts({"do": ["add"], "name": ["x1"], "role": ["admin"]},
                                                 "admin")
     assert status == HTTPStatus.FORBIDDEN and "x1" not in site.store.read()
+
+
+def test_a_session_closed_while_the_request_waited_changes_nothing(site_with_roles):
+    _base, site = site_with_roles
+    token = site.sessions.open("admin", site.binding_of("admin"))
+    site.sessions.confirm(token)
+    site.sessions.close(token)                    # a sign-out, a reset, another admin
+    status, _type, _body = site.manage_accounts({"do": ["add"], "name": ["x2"],
+                                                 "role": ["viewer"]}, "admin", token=token)
+    assert status == HTTPStatus.FORBIDDEN and "x2" not in site.store.read()
+
+
+def test_replace_only_over_the_password_that_was_proved(tmp_path):
+    store = Store(tmp_path / STORE_NAME)
+    store.set("ann", "scrypt$old", role="viewer")
+    assert not store.replace("ann", "scrypt$other", "scrypt$new")
+    assert store.replace("ann", "scrypt$old", "scrypt$new")
+    kept = store.read()["ann"]
+    assert kept.hash == "scrypt$new" and kept.role == "viewer" and not kept.must_change
+    assert (tmp_path / (STORE_NAME + ".lock")).exists()

@@ -383,13 +383,14 @@ class Site:
         if new != again:
             return (HTTPStatus.BAD_REQUEST, "text/html; charset=utf-8",
                     self.password_page(user, t("web.password.mismatch"), t))
+        chosen = hash_password(new)                 # slow on purpose: outside every lock
         with self.sessions.exclusive(), self.writing:   # no request sees the new password, old
-            again = self.account_of(user)                  # sessions; and no reset in between
-            if again is None or again.hash != account.hash:
+            # sessions; and a reset made meanwhile, here or in another process, wins
+            if self.account_of(user) is None or not self.store.replace(user, account.hash,
+                                                                         chosen):
                 log.warning("%s: password changed meanwhile, the new one is not saved", user)
                 return (HTTPStatus.CONFLICT, "text/html; charset=utf-8",
                         self.password_page(user, t("web.password.wrong"), t))
-            self.store.set(user, hash_password(new), must_change=False)
             closed = self.sessions.close_user(user, keep=token)    # a stolen session ends here
             if token:
                 self.sessions.rebind(token, self.binding_of(user) or "")
@@ -967,7 +968,8 @@ class Site:
         body.append(f'<p class="note">{esc(t("web.accounts.config_note"))}</p>')
         return self.shell("/accounts", t("web.accounts.title"), "".join(body), t=t)
 
-    def manage_accounts(self, form: dict, me: str, t=None) -> tuple[int, str, bytes]:
+    def manage_accounts(self, form: dict, me: str, t=None, token: str | None = None
+                        ) -> tuple[int, str, bytes]:
         """``(status, content type, body)`` for POST /accounts. A new or reset password is
         shown once, in this answer: never in a URL, a log or a file."""
         t = t or self.t
@@ -984,8 +986,14 @@ class Site:
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
         if what in ("add", "role") and role not in WEB_ROLES:
             return answer("web.accounts.bad_role")
-        with self.sessions.exclusive(), self.writing:
-            if self.role_of(me) != "admin":             # demoted while this request waited
+        with self.sessions.exclusive(), self.writing, self.store.locked():
+            # What allowed this request, checked again now that nothing can change it: the
+            # session still open and unlocked (not closed by a reset, a removal, a sign-out),
+            # and its account still an admin (not demoted while the request waited).
+            if token is not None and (self.sessions.user_of(token) != me
+                                      or not self.sessions.confirmed(token)):
+                return HTTPStatus.FORBIDDEN, "text/plain; charset=utf-8", b"forbidden\n"
+            if self.role_of(me) != "admin":
                 return HTTPStatus.FORBIDDEN, "text/plain; charset=utf-8", b"forbidden\n"
             made = self.made()
             if what == "add":
@@ -1732,7 +1740,7 @@ class Handler(BaseHTTPRequestHandler):
             self.finish_response(HTTPStatus.SEE_OTHER, path, b"")   # ask again first
             return
         if path == "/accounts":
-            status, where, body = site.manage_accounts(form, user, lang)
+            status, where, body = site.manage_accounts(form, user, lang, token)
         else:
             status, where, body = site.manage_snmp(form, user, lang)
         self.finish_response(status, where, body)

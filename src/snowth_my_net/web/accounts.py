@@ -12,15 +12,22 @@ password. It holds verifiers, never a password — losing it costs a new one, no
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import secrets
 import stat
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 from snowth_my_net.export.atomic import fresh_temp
+
+try:
+    import fcntl
+except ImportError:                              # not on Windows: one process only there
+    fcntl = None
 
 STORE_NAME = "web_accounts.json"
 FORMAT = 1
@@ -58,6 +65,43 @@ class Store:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._lock = threading.RLock()
+        self._depth = 0
+
+    @contextlib.contextmanager
+    def locked(self):
+        """Every read-modify-write holds this: a thread lock and, for the other processes (a
+        second interface, ``web passwd`` in a shell), an exclusive lock on a sibling file.
+        Re-entrant, so a caller may hold it around a check and the change it decides."""
+        with self._lock:
+            if self._depth:
+                self._depth += 1
+                try:
+                    yield
+                finally:
+                    self._depth -= 1
+                return
+            handle = None
+            if fcntl is not None:
+                try:
+                    self.path.parent.mkdir(parents=True, exist_ok=True)
+                    fd = os.open(self.path.with_name(self.path.name + ".lock"),
+                                 os.O_WRONLY | os.O_CREAT, 0o600)
+                    handle = os.fdopen(fd, "w")
+                    fcntl.flock(handle, fcntl.LOCK_EX)
+                except OSError:
+                    if handle is not None:
+                        handle.close()
+                    handle = None                # a read-only directory: nothing is written
+            self._depth += 1
+            try:
+                yield
+            finally:
+                self._depth -= 1
+                if handle is not None:
+                    with contextlib.suppress(OSError):
+                        fcntl.flock(handle, fcntl.LOCK_UN)
+                    handle.close()
 
     def read(self) -> dict[str, Account]:
         """What the file holds right now — it is re-read on every sign-in, so ``web passwd``
@@ -78,32 +122,46 @@ class Store:
     def set(self, name: str, password_hash: str, must_change: bool = False,
             role: str | None = None) -> None:
         """Set a password; ``role`` makes (or keeps) an account of the Accounts page."""
-        users = self._entries()
-        kept = users.get(name, {}).get("role")
-        users[name] = {"hash": password_hash, "must_change": must_change}
-        if role or kept:
-            users[name]["role"] = role or kept
-        self._write(users)
+        with self.locked():
+            users = self._entries()
+            kept = users.get(name, {}).get("role")
+            users[name] = {"hash": password_hash, "must_change": must_change}
+            if role or kept:
+                users[name]["role"] = role or kept
+            self._write(users)
+
+    def replace(self, name: str, expected_hash: str, password_hash: str) -> bool:
+        """Set a password chosen by its owner, only if the stored one is still the one they
+        proved: a reset made meanwhile (here, in another process, by ``web passwd``) wins."""
+        with self.locked():
+            current = self.read().get(name)
+            if current is None or current.hash != expected_hash:
+                return False
+            self.set(name, password_hash, must_change=False)
+            return True
 
     def set_role(self, name: str, role: str) -> None:
-        users = self._entries()
-        if name in users:
-            users[name]["role"] = role
-            self._write(users)
+        with self.locked():
+            users = self._entries()
+            if name in users:
+                users[name]["role"] = role
+                self._write(users)
 
     def disown(self, names: set[str]) -> None:
         """The configuration declares these names: a role the Accounts page once gave them is
         dropped, so that removing one from the configuration later never revives it with that
         old role."""
-        users = self._entries()
-        stale = [n for n in names if "role" in users.get(n, {})]
-        for n in stale:
-            del users[n]["role"]
-        if stale:
-            self._write(users)
+        with self.locked():
+            users = self._entries()
+            stale = [n for n in names if "role" in users.get(n, {})]
+            for n in stale:
+                del users[n]["role"]
+            if stale:
+                self._write(users)
 
     def forget(self, name: str) -> None:
-        self._write({n: e for n, e in self._entries().items() if n != name})
+        with self.locked():
+            self._write({n: e for n, e in self._entries().items() if n != name})
 
     def _entries(self) -> dict[str, dict]:
         entries = {}
