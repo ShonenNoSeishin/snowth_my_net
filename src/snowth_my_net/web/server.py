@@ -256,6 +256,8 @@ class Site:
         the machine, and this way nothing has to be pasted anywhere. It is asked for at the
         first sign-in and replaced there; 'web passwd' sets another one at any time.
         """
+        with self.writing:
+            self.store.disown(set(self.names))
         known = self.store.read()
         for name in self.names:
             if name in self.fixed or name in known:
@@ -381,8 +383,13 @@ class Site:
         if new != again:
             return (HTTPStatus.BAD_REQUEST, "text/html; charset=utf-8",
                     self.password_page(user, t("web.password.mismatch"), t))
-        with self.sessions.exclusive():       # no request sees the new password, old sessions
-            self.set_password(user, new)
+        with self.sessions.exclusive(), self.writing:   # no request sees the new password, old
+            again = self.account_of(user)                  # sessions; and no reset in between
+            if again is None or again.hash != account.hash:
+                log.warning("%s: password changed meanwhile, the new one is not saved", user)
+                return (HTTPStatus.CONFLICT, "text/html; charset=utf-8",
+                        self.password_page(user, t("web.password.wrong"), t))
+            self.store.set(user, hash_password(new), must_change=False)
             closed = self.sessions.close_user(user, keep=token)    # a stolen session ends here
             if token:
                 self.sessions.rebind(token, self.binding_of(user) or "")
@@ -978,6 +985,8 @@ class Site:
         if what in ("add", "role") and role not in WEB_ROLES:
             return answer("web.accounts.bad_role")
         with self.sessions.exclusive(), self.writing:
+            if self.role_of(me) != "admin":             # demoted while this request waited
+                return HTTPStatus.FORBIDDEN, "text/plain; charset=utf-8", b"forbidden\n"
             made = self.made()
             if what == "add":
                 if not valid_name(name):

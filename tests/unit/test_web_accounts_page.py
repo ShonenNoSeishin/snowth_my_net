@@ -161,3 +161,49 @@ def test_web_passwd_reaches_a_page_account(site_with_roles, monkeypatch):
     account = Store(site.loaded.paths.state_dir / STORE_NAME).read()["erin"]
     assert verify_password("erin-new-pass", account.hash) and account.role == "viewer"
     assert not account.must_change
+
+
+def test_a_configured_name_loses_the_role_the_page_once_gave_it(tmp_path):
+    from snowth_my_net.config.schema import WebUserCfg
+    from snowth_my_net.web.auth import hash_password
+    from snowth_my_net.web.server import Site
+    from tests.unit.test_cov_web import FixedClock
+    from tests.unit.test_cov_web_auth import guarded_config
+
+    loaded = guarded_config(tmp_path)
+    store = Store(loaded.paths.state_dir / STORE_NAME)
+    store.set("bob", hash_password("x" * 10), role="admin")          # made on the page once
+    loaded.cfg.web.auth.users.append(WebUserCfg("bob", role="viewer"))
+    Site(loaded, FixedClock())                                         # bob is configured now
+    assert store.read()["bob"].role is None
+    loaded.cfg.web.auth.users.pop()                                    # and taken out again
+    later = Site(loaded, FixedClock())
+    assert later.account_of("bob") is None and later.role_of("bob") == ""
+
+
+def test_a_password_change_does_not_undo_a_reset_made_meanwhile(site_with_roles):
+    _base, site = site_with_roles
+    from snowth_my_net.web.auth import hash_password, verify_password
+    site.store.set("zoe", hash_password("zoe-first-1"), role="viewer")
+    real_account_of = site.account_of
+    calls = []
+
+    def account_of(name):                       # the admin resets between check and write
+        calls.append(name)
+        if len(calls) == 2:
+            site.store.set("zoe", hash_password("reset-by-admin"), must_change=True)
+        return real_account_of(name)
+
+    site.account_of = account_of
+    status, _type, _body = site.change_password(
+        "zoe", {"current": ["zoe-first-1"], "new": ["zoe-second-2"], "again": ["zoe-second-2"]})
+    assert status == HTTPStatus.CONFLICT
+    assert verify_password("reset-by-admin", site.store.read()["zoe"].hash)
+
+
+def test_an_admin_demoted_meanwhile_changes_nothing(site_with_roles):
+    _base, site = site_with_roles
+    site.roles["admin"] = "viewer"
+    status, _type, _body = site.manage_accounts({"do": ["add"], "name": ["x1"], "role": ["admin"]},
+                                                "admin")
+    assert status == HTTPStatus.FORBIDDEN and "x1" not in site.store.read()

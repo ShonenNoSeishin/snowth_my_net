@@ -91,6 +91,17 @@ class Store:
             users[name]["role"] = role
             self._write(users)
 
+    def disown(self, names: set[str]) -> None:
+        """The configuration declares these names: a role the Accounts page once gave them is
+        dropped, so that removing one from the configuration later never revives it with that
+        old role."""
+        users = self._entries()
+        stale = [n for n in names if "role" in users.get(n, {})]
+        for n in stale:
+            del users[n]["role"]
+        if stale:
+            self._write(users)
+
     def forget(self, name: str) -> None:
         self._write({n: e for n, e in self._entries().items() if n != name})
 
