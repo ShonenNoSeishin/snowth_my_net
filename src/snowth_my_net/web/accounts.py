@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import stat
 from dataclasses import dataclass
@@ -26,6 +27,12 @@ FORMAT = 1
 MIN_LENGTH = 8                                   # a password the interface will accept
 ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"    # no l/1, no o/0: it is read from a log
 GROUPS, GROUP_SIZE = 3, 4
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]{0,63}")   # an account name made in the browser
+
+
+def valid_name(name: str) -> bool:
+    """A name that reads the same in a log, a form and the config: no spaces, no markup."""
+    return NAME.fullmatch(name) is not None
 
 
 @dataclass(frozen=True)
@@ -36,6 +43,8 @@ class Account:
     hash: str
     must_change: bool = False
     from_file: bool = False                      # password_file/password_env: read-only here
+    role: str | None = None                      # set only for an account made on the Accounts
+                                                 # page; a configured one takes its role from there
 
 
 def initial_password() -> str:
@@ -61,19 +70,37 @@ class Store:
         found = {}
         for name, entry in users.items() if isinstance(users, dict) else ():
             if isinstance(entry, dict) and isinstance(entry.get("hash"), str):
-                found[name] = Account(name, entry["hash"], bool(entry.get("must_change")))
+                role = entry.get("role")
+                found[name] = Account(name, entry["hash"], bool(entry.get("must_change")),
+                                      role=role if isinstance(role, str) else None)
         return found
 
-    def set(self, name: str, password_hash: str, must_change: bool = False) -> None:
-        users = {n: {"hash": a.hash, "must_change": a.must_change}
-                 for n, a in self.read().items()}
+    def set(self, name: str, password_hash: str, must_change: bool = False,
+            role: str | None = None) -> None:
+        """Set a password; ``role`` makes (or keeps) an account of the Accounts page."""
+        users = self._entries()
+        kept = users.get(name, {}).get("role")
         users[name] = {"hash": password_hash, "must_change": must_change}
+        if role or kept:
+            users[name]["role"] = role or kept
         self._write(users)
 
+    def set_role(self, name: str, role: str) -> None:
+        users = self._entries()
+        if name in users:
+            users[name]["role"] = role
+            self._write(users)
+
     def forget(self, name: str) -> None:
-        users = {n: {"hash": a.hash, "must_change": a.must_change}
-                 for n, a in self.read().items() if n != name}
-        self._write(users)
+        self._write({n: e for n, e in self._entries().items() if n != name})
+
+    def _entries(self) -> dict[str, dict]:
+        entries = {}
+        for n, a in self.read().items():
+            entries[n] = {"hash": a.hash, "must_change": a.must_change}
+            if a.role:
+                entries[n]["role"] = a.role
+        return entries
 
     def _write(self, users: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

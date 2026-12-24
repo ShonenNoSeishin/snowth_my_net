@@ -153,9 +153,11 @@ docker compose run --rm snowth check
 docker compose up -d                          # https://<host>:8443 pour l'interface web
 ```
 
-L'interface web demande un compte : déclarez `web.auth.users` (`- name: alice`) dans la
-configuration, redémarrez, lisez le mot de passe à usage unique avec `docker compose logs web`, ou
-fixez-en un avec `docker compose exec web snowth_my_net web passwd alice`. Détails dans
+L'interface web demande un compte : déclarez le premier sous `web.auth.users` (`- name: alice`)
+dans la configuration, lancez `docker compose up -d --force-recreate web` (un simple
+redémarrage peut continuer à lire l'ancien fichier, monté seul), lisez son mot de passe à
+usage unique avec `docker compose logs web | grep "sign in once"`, connectez-vous et choisissez le
+vôtre. Créez les autres comptes, chacun avec un rôle, dans l'onglet **Comptes**. Détails dans
 [web.md](web.md#connexion).
 
 Dans `config/snowth_my_net.yml`, les fichiers de secrets sont désignés par leur nom

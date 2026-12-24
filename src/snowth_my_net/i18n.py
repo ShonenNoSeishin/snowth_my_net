@@ -489,9 +489,91 @@ WEB = {
     "web.role.admin": ("admin", "admin"),
     "web.role.title": ("Not for your role", "Pas pour votre rôle"),
     "web.role.refused": ("Your account has the role {role}: this page needs more. Ask an "
-                         "administrator to change the role in web.auth.users.",
+                         "administrator to change it on the Accounts page.",
                          "Votre compte a le rôle {role} : cette page demande davantage. "
-                         "Demandez à un administrateur de changer le rôle dans web.auth.users."),
+                         "Demandez à un administrateur de le changer dans la page Comptes."),
+    "web.accounts.tab": ("Accounts", "Comptes"),
+    "web.accounts.title": ("Web accounts", "Comptes web"),
+    "web.accounts.intro": (
+        "Who may sign in, and what each one may do: a viewer reads every page and file, an "
+        "operator also names MACs and starts runs, an admin also manages SNMP and these "
+        "accounts.",
+        "Qui peut se connecter et ce que chacun peut faire : un lecteur lit toutes les pages et "
+        "tous les fichiers, un opérateur nomme aussi les MAC et lance les exécutions, un admin "
+        "gère aussi le SNMP et ces comptes."),
+    "web.accounts.add": ("New account", "Nouveau compte"),
+    "web.accounts.name_hint": ("name, e.g. alice", "nom, ex. alice"),
+    "web.accounts.role": ("Role", "Rôle"),
+    "web.accounts.create": ("Create", "Créer"),
+    "web.accounts.add_help": (
+        "A one-time password is shown once, here: give it to the person, who chooses their own "
+        "at the first sign-in. Letters, digits, . _ @ - only.",
+        "Un mot de passe à usage unique s'affiche une seule fois, ici : transmettez-le à la "
+        "personne, qui choisit le sien à la première connexion. Lettres, chiffres, . _ @ - "
+        "uniquement."),
+    "web.accounts.where": ("Declared in", "Déclaré dans"),
+    "web.accounts.state": ("Password", "Mot de passe"),
+    "web.accounts.from_page": ("this page", "cette page"),
+    "web.accounts.from_config": ("configuration", "configuration"),
+    "web.accounts.from_file": ("configuration (hash file)", "configuration (fichier de hash)"),
+    "web.accounts.pending": ("one-time, not used yet", "à usage unique, pas encore utilisé"),
+    "web.accounts.ready": ("chosen by its owner", "choisi par son titulaire"),
+    "web.accounts.no_password": ("none yet: restart the interface, or reset",
+                                 "aucun : redémarrez l'interface, ou réinitialisez"),
+    "web.accounts.you": ("(you)", "(vous)"),
+    "web.accounts.reset": ("New password", "Nouveau mot de passe"),
+    "web.accounts.reset_confirm": (
+        "Give {name} a new one-time password? Their open sessions are closed.",
+        "Donner à {name} un nouveau mot de passe à usage unique ? Ses sessions ouvertes sont "
+        "fermées."),
+    "web.accounts.remove": ("Remove", "Supprimer"),
+    "web.accounts.remove_confirm": ("Remove the account {name}? Their sessions are closed.",
+                                    "Supprimer le compte {name} ? Ses sessions sont fermées."),
+    "web.accounts.secret": ("One-time password for {name}:",
+                            "Mot de passe à usage unique de {name} :"),
+    "web.accounts.secret_note": (
+        "Shown this once and never stored in clear: copy it now. It works for one sign-in, "
+        "where its owner must choose their own.",
+        "Affiché cette fois seulement et jamais stocké en clair : copiez-le maintenant. Il sert "
+        "pour une connexion, où le titulaire doit choisir le sien."),
+    "web.accounts.added": ("Account {name} created with the role {role}.",
+                           "Compte {name} créé avec le rôle {role}."),
+    "web.accounts.reset_done": ("{name} has a new one-time password; their sessions are closed.",
+                                "{name} a un nouveau mot de passe à usage unique ; ses sessions "
+                                "sont fermées."),
+    "web.accounts.role_saved": ("{name} now has the role {role}.",
+                                "{name} a maintenant le rôle {role}."),
+    "web.accounts.removed": ("Account {name} removed.", "Compte {name} supprimé."),
+    "web.accounts.bad_name": (
+        "'{name}' is not a usable name: 1 to 64 letters, digits, . _ @ -, starting with a letter "
+        "or a digit.",
+        "« {name} » n'est pas un nom utilisable : 1 à 64 lettres, chiffres, . _ @ -, commençant "
+        "par une lettre ou un chiffre."),
+    "web.accounts.bad_role": ("Unknown role.", "Rôle inconnu."),
+    "web.accounts.exists": ("An account named {name} already exists.",
+                            "Un compte nommé {name} existe déjà."),
+    "web.accounts.unknown": ("No account named {name}.", "Aucun compte nommé {name}."),
+    "web.accounts.not_yourself": (
+        "Not on your own account: change your password from the Password link, and ask another "
+        "admin for anything else.",
+        "Pas sur votre propre compte : changez votre mot de passe via le lien Mot de passe, et "
+        "demandez à un autre admin pour le reste."),
+    "web.accounts.configured": (
+        "{name} is declared in the configuration: change its role or remove it there "
+        "(web.auth.users), then restart the interface.",
+        "{name} est déclaré dans la configuration : changez son rôle ou supprimez-le là "
+        "(web.auth.users), puis redémarrez l'interface."),
+    "web.accounts.from_file_note": (
+        "The password of {name} comes from a hash file of the configuration: change it there.",
+        "Le mot de passe de {name} vient d'un fichier de hash de la configuration : changez-le "
+        "là."),
+    "web.accounts.config_note": (
+        "Accounts declared in the configuration (web.auth.users) keep the role written there. "
+        "Accounts made on this page live in web_accounts.json, next to the state; they work "
+        "only while the configuration declares at least one account.",
+        "Les comptes déclarés dans la configuration (web.auth.users) gardent le rôle qui y est "
+        "écrit. Les comptes créés sur cette page vivent dans web_accounts.json, à côté de "
+        "l'état ; ils ne fonctionnent que tant que la configuration déclare au moins un compte."),
     "web.how": ("How to read this table", "Comment lire ce tableau"),
     "web.columns": ("Columns", "Colonnes"),
     "web.columns.reset": ("Reset the widths", "Réinitialiser les largeurs"),

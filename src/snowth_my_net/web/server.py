@@ -59,6 +59,7 @@ from snowth_my_net.web.accounts import (
     Account,
     Store,
     initial_password,
+    valid_name,
 )
 from snowth_my_net.web.auth import (
     COOKIE,
@@ -103,6 +104,8 @@ NAV = (Page("/", "tab.devices"), Page("/ports", "tab.ports"), Page("/nodes", "ta
        Page("/unreachable", "web.tab.unreachable"), Page("/runs", "tab.runs"),
        Page("/files", "web.tab.files"), Page("/docs", "web.tab.docs"))
 SNMP_PAGE = Page("/snmp", "web.snmp.tab")
+ACCOUNTS_PAGE = Page("/accounts", "web.accounts.tab")
+LOCKED_PAGES = ("/snmp", "/accounts")      # the password again before they open
 
 
 class Site:
@@ -197,7 +200,25 @@ class Site:
         if not getattr(self.request, "set", False):
             return "admin"
         user = self.request.user
-        return self.roles.get(user, "") if user else ""
+        return self.role_of(user) if user else ""
+
+    def role_of(self, name: str) -> str:
+        """The configuration decides for its accounts; the Accounts page for its own."""
+        if name in self.roles:
+            return self.roles[name]
+        account = self.made().get(name)
+        return account.role if account and account.role in WEB_ROLES else ""
+
+    def made(self) -> dict[str, Account]:
+        """The accounts made on the Accounts page: in the store with a role, not configured.
+
+        They count only while the configuration declares at least one account: without any,
+        the site has no login at all, and a forgotten file must not change that silently.
+        """
+        if not self.names:
+            return {}
+        return {name: account for name, account in self.store.read().items()
+                if account.role and name not in self.roles}
 
     def may(self, needed: str) -> bool:
         """True when the reader's role reaches ``needed`` (viewer < operator < admin)."""
@@ -217,6 +238,11 @@ class Site:
     def manageable(self) -> bool:
         """The SNMP page exists only with an admin account: it asks for that password again."""
         return self.guarded and self.loaded.cfg.web.actions and self.may("admin")
+
+    @property
+    def administrable(self) -> bool:
+        """The Accounts page: an admin of a site that has a login."""
+        return self.guarded and self.may("admin")
 
     @property
     def scannable(self) -> bool:
@@ -248,7 +274,7 @@ class Site:
         """The account as it stands now; the store is re-read so that 'web passwd' in a
         shell reaches the running interface without a restart."""
         if name not in self.names:
-            return None
+            return self.made().get(name)
         if name in self.fixed:
             return Account(name, self.fixed[name], must_change=False, from_file=True)
         return self.store.read().get(name)
@@ -382,7 +408,8 @@ class Site:
     def shell(self, active: str, title: str, body: str, subtitle: str = "",
               logged_in: bool = True, t=None, refresh: int = 0, script: str = "") -> bytes:
         t = t or self.t
-        pages_shown = (*NAV, SNMP_PAGE) if self.manageable else NAV
+        pages_shown = (*NAV, *((SNMP_PAGE,) if self.manageable else ()),
+                       *((ACCOUNTS_PAGE,) if self.administrable else ()))
         nav = "".join(
             '<a href="{}" class="{}">{}</a>'.format(
                 page.path, "on" if page.path == active else "", esc(t(page.label_key)))
@@ -713,16 +740,20 @@ class Site:
 
     # ----------------------------------------------------------------- SNMP connections
 
-    def confirm_page(self, t, message: str = "") -> bytes:
-        """The password again, before anything that changes what the tool talks to."""
+    def confirm_page(self, t, message: str = "", target: str = "/snmp") -> bytes:
+        """The password again, before anything that changes what the tool talks to or who
+        may sign in."""
+        target = target if target in LOCKED_PAGES else "/snmp"
+        title = t("web.snmp.title") if target == "/snmp" else t("web.accounts.title")
         error = f'<p class="error">{esc(message)}</p>' if message else ""
         body = (f'<form class="login" method="post" action="/confirm">'
+                f'<input type="hidden" name="next" value="{esc(target)}">'
                 f'<p class="note">{esc(t("web.snmp.locked"))}</p>'
                 f'<label for="password">{esc(t("web.password"))}</label>'
                 f'<input id="password" name="password" type="password" '
                 f'autocomplete="current-password" autofocus required>'
                 f'{error}<button type="submit">{esc(t("web.snmp.open"))}</button></form>')
-        return self.shell("/snmp", t("web.snmp.title"), body, t=t)
+        return self.shell(target, title, body, t=t)
 
     def snmp_page(self, t=None, message: str = "", tone: str = "") -> bytes:
         t = t or self.t
@@ -824,23 +855,165 @@ class Site:
                      f"</thead><tbody>{lines}</tbody></table></div>")
         return "".join(parts)
 
-    def confirm(self, user: str, password: str, token: str | None, address: str, t=None
-                ) -> tuple[int, str, bytes]:
+    def confirm(self, user: str, password: str, token: str | None, address: str, t=None,
+                target: str = "/snmp") -> tuple[int, str, bytes]:
         """POST /confirm: the password again, counted by the same limiter as a login."""
         t = t or self.t
+        target = target if target in LOCKED_PAGES else "/snmp"
         waiting = self.logins.begin(address)
         if waiting > 0:
             return (HTTPStatus.TOO_MANY_REQUESTS, "text/html; charset=utf-8",
-                    self.confirm_page(t, t("web.too_many", seconds=int(waiting) + 1)))
+                    self.confirm_page(t, t("web.too_many", seconds=int(waiting) + 1), target))
         account = self.account_of(user)
         if account is None or not verify_password(password, account.hash):
             log.warning("failed confirmation for %r from %s", user[:40], address)
             return (HTTPStatus.UNAUTHORIZED, "text/html; charset=utf-8",
-                    self.confirm_page(t, t("web.bad_login")))
+                    self.confirm_page(t, t("web.bad_login"), target))
         self.logins.succeeded(address)
         self.sessions.confirm(token)
-        log.info("%s opened the SNMP page from %s", user, address)
-        return HTTPStatus.SEE_OTHER, "/snmp", b""
+        log.info("%s opened %s from %s", user, target, address)
+        return HTTPStatus.SEE_OTHER, target, b""
+
+    # ----------------------------------------------------------------- accounts
+
+    def accounts_page(self, t, me: str, message: str = "", tone: str = "ok",
+                      secret: tuple[str, str] | None = None) -> bytes:
+        """Who may sign in, with which role; an admin adds, resets and removes here."""
+        made = self.made()
+        stored = self.store.read()
+        body = [f'<p class="intro">{esc(t("web.accounts.intro"))}</p>']
+        if message:
+            body.append(f'<p class="state notice {esc(tone)}" role="status">{esc(message)}</p>')
+        if secret:
+            name, password = secret
+            body.append(
+                f'<div class="secret" role="status"><p>{esc(t("web.accounts.secret", name=name))}'
+                f'</p><code class="once">{esc(password)}</code>'
+                f'<p class="note">{esc(t("web.accounts.secret_note"))}</p></div>')
+        options = "".join(f'<option value="{r}"{" selected" if r == "viewer" else ""}>'
+                          f'{esc(t("web.role." + r))}</option>' for r in WEB_ROLES)
+        body.append(
+            f'<form class="actions" method="post" action="/accounts">'
+            f'<input type="hidden" name="do" value="add">'
+            f'<label class="what" for="account-name">{esc(t("web.accounts.add"))}</label>'
+            f'<input id="account-name" name="name" required maxlength="64" autocomplete="off" '
+            f'placeholder="{esc(t("web.accounts.name_hint"))}" '
+            f'aria-describedby="account-help">'
+            f'<label class="check" for="account-role">{esc(t("web.accounts.role"))}</label>'
+            f'<select id="account-role" name="role">{options}</select>'
+            f'<button type="submit">{esc(t("web.accounts.create"))}</button>'
+            f'<span class="note" id="account-help">{esc(t("web.accounts.add_help"))}</span>'
+            f'</form>')
+        head = "".join(f"<th>{esc(t(key)) if key else ''}</th>" for key in
+                       ("web.user", "web.accounts.role", "web.accounts.where",
+                        "web.accounts.state", ""))
+        lines = []
+        for name in [*self.names, *sorted(made)]:
+            account = self.account_of(name)
+            role = self.role_of(name)
+            from_page = name in made
+            if account is None:
+                state = t("web.accounts.no_password")
+            elif account.must_change:
+                state = t("web.accounts.pending")
+            else:
+                state = t("web.accounts.ready")
+            if from_page and name != me:
+                chosen = "".join(f'<option value="{r}"{" selected" if r == role else ""}>'
+                                 f'{esc(t("web.role." + r))}</option>' for r in WEB_ROLES)
+                role_cell = (f'<form class="inline" method="post" action="/accounts">'
+                             f'<input type="hidden" name="do" value="role">'
+                             f'<input type="hidden" name="name" value="{esc(name)}">'
+                             f'<select name="role" aria-label="{esc(t("web.accounts.role"))}">'
+                             f'{chosen}</select><button type="submit">'
+                             f'{esc(t("web.snmp.save"))}</button></form>')
+            else:
+                role_cell = esc(t("web.role." + role)) if role else "-"
+            doing = []
+            resettable = (name != me and (account is None or not account.from_file)
+                          and (from_page or name in stored or account is None))
+            if resettable:
+                doing.append(
+                    f'<form class="inline" method="post" action="/accounts" '
+                    f'data-confirm="{esc(t("web.accounts.reset_confirm", name=name))}">'
+                    f'<input type="hidden" name="do" value="reset">'
+                    f'<input type="hidden" name="name" value="{esc(name)}">'
+                    f'<button type="submit">{esc(t("web.accounts.reset"))}</button></form>')
+            if from_page and name != me:
+                doing.append(
+                    f'<form class="inline" method="post" action="/accounts" '
+                    f'data-confirm="{esc(t("web.accounts.remove_confirm", name=name))}">'
+                    f'<input type="hidden" name="do" value="remove">'
+                    f'<input type="hidden" name="name" value="{esc(name)}">'
+                    f'<button type="submit">{esc(t("web.accounts.remove"))}</button></form>')
+            if name == me:
+                doing.append(f'<a href="/password">{esc(t("web.password.title"))}</a>')
+            where = t("web.accounts.from_page") if from_page else (
+                t("web.accounts.from_file") if account is not None and account.from_file
+                else t("web.accounts.from_config"))
+            you = f' <span class="note">{esc(t("web.accounts.you"))}</span>' if name == me else ""
+            lines.append(f"<tr><td>{esc(name)}{you}"
+                         f"</td><td>{role_cell}</td><td>{esc(where)}</td><td>{esc(state)}</td>"
+                         f'<td class="doing">{"".join(doing)}</td></tr>')
+        body.append(f'<div class="wrap short"><table class="plain"><thead><tr>{head}</tr>'
+                    f'</thead><tbody>{"".join(lines)}</tbody></table></div>')
+        body.append(f'<p class="note">{esc(t("web.accounts.config_note"))}</p>')
+        return self.shell("/accounts", t("web.accounts.title"), "".join(body), t=t)
+
+    def manage_accounts(self, form: dict, me: str, t=None) -> tuple[int, str, bytes]:
+        """``(status, content type, body)`` for POST /accounts. A new or reset password is
+        shown once, in this answer: never in a URL, a log or a file."""
+        t = t or self.t
+        html_type = "text/html; charset=utf-8"
+        what = (form.get("do") or [""])[0]
+        name = (form.get("name") or [""])[0].strip()
+        role = (form.get("role") or [""])[0]
+
+        def answer(key: str, status=HTTPStatus.BAD_REQUEST, tone="failed", secret=None, **kw):
+            return status, html_type, self.accounts_page(t, me, t(key, name=name, **kw), tone,
+                                                         secret)
+
+        if what not in ("add", "role", "reset", "remove"):
+            return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
+        if what in ("add", "role") and role not in WEB_ROLES:
+            return answer("web.accounts.bad_role")
+        with self.sessions.exclusive(), self.writing:
+            made = self.made()
+            if what == "add":
+                if not valid_name(name):
+                    return answer("web.accounts.bad_name")
+                if name in self.names or name in made:
+                    return answer("web.accounts.exists")
+                password = initial_password()
+                self.store.set(name, hash_password(password), must_change=True, role=role)
+                log.info("%s created the web account %r with the role %s", me, name, role)
+                return answer("web.accounts.added", HTTPStatus.OK, "ok", (name, password),
+                              role=t("web.role." + role))
+            if name == me:
+                return answer("web.accounts.not_yourself")
+            known = name in self.names or name in made
+            if not known:
+                return answer("web.accounts.unknown", HTTPStatus.NOT_FOUND)
+            if what == "reset":
+                account = self.account_of(name)
+                if account is not None and account.from_file:
+                    return answer("web.accounts.from_file_note")
+                password = initial_password()
+                self.store.set(name, hash_password(password), must_change=True)
+                closed = self.sessions.close_user(name)
+                log.info("%s reset the password of %r (%d session(s) closed)", me, name, closed)
+                return answer("web.accounts.reset_done", HTTPStatus.OK, "ok", (name, password))
+            if name not in made:              # role and removal of a configured account
+                return answer("web.accounts.configured")
+            if what == "role":
+                self.store.set_role(name, role)
+                log.info("%s gave %r the role %s", me, name, role)
+                return answer("web.accounts.role_saved", HTTPStatus.OK, "ok",
+                              role=t("web.role." + role))
+            self.store.forget(name)
+            closed = self.sessions.close_user(name)
+            log.info("%s removed the web account %r (%d session(s) closed)", me, name, closed)
+            return answer("web.accounts.removed", HTTPStatus.OK, "ok")
 
     def manage_snmp(self, form: dict, user: str, t=None) -> tuple[int, str, bytes]:
         """``(status, target or content type, body)`` for POST /snmp."""
@@ -1139,6 +1312,14 @@ class Site:
             if not self.sessions.confirmed(token):
                 return HTTPStatus.OK, html_type, self.confirm_page(t)
             return HTTPStatus.OK, html_type, self.snmp_page(t)
+        if path == "/accounts":
+            if not self.administrable:
+                return self.refusal_page(t, self.guarded)
+            if self.must_change(who):
+                return HTTPStatus.SEE_OTHER, "/password", b""
+            if not self.sessions.confirmed(token):
+                return HTTPStatus.OK, html_type, self.confirm_page(t, target="/accounts")
+            return HTTPStatus.OK, html_type, self.accounts_page(t, who)
         if path == "/password":
             if not self.guarded:
                 return (HTTPStatus.NOT_FOUND, html_type,
@@ -1448,10 +1629,10 @@ class Handler(BaseHTTPRequestHandler):
         token = parse_cookie(self.headers.get("Cookie"))
         site.serving(site.sessions.user_of(token) if site.guarded else None)
         if parsed.path not in ("/login", "/logout", "/password", "/name", "/action",
-                               "/snmp", "/confirm", "/scan", *IMPORT_POSTS):
+                               "/snmp", "/confirm", "/accounts", "/scan", *IMPORT_POSTS):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        if parsed.path in ("/snmp", "/confirm"):
+        if parsed.path in ("/snmp", "/confirm", "/accounts"):
             self.manage(parsed.path, token)
             return
         if not site.guarded:                   # no account: read-only, nothing is accepted
@@ -1512,17 +1693,19 @@ class Handler(BaseHTTPRequestHandler):
         self.finish_response(status, where, body, set_cookie=new_token)
 
     def manage(self, path: str, token: str | None) -> None:
-        """POST /confirm and POST /snmp: an account, its password again, then the change."""
+        """POST /confirm, /snmp and /accounts: an admin, their password again, then the change."""
         site = self.server.site
         lang = site.translator(parse_cookie(self.headers.get("Cookie"), LANG_COOKIE))
         user = site.sessions.user_of(token)
-        if not (site.guarded and site.loaded.cfg.web.actions):
+        exists = site.guarded and (path != "/snmp" or site.loaded.cfg.web.actions)
+        if not exists:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if user is None:
             self.finish_response(HTTPStatus.SEE_OTHER, "/login", b"")
             return
-        if not site.manageable:
+        allowed = site.manageable if path == "/snmp" else site.administrable
+        if not allowed:
             log.warning("refused %s to %r: role %s", path, user, site.role() or "none")
             self.send_error(HTTPStatus.FORBIDDEN, "your role does not allow this")
             return
@@ -1532,13 +1715,17 @@ class Handler(BaseHTTPRequestHandler):
         form = self.read_form()
         if path == "/confirm":
             status, where, body = site.confirm(user, (form.get("password") or [""])[0],
-                                               token, self.caller(), lang)
+                                               token, self.caller(), lang,
+                                               (form.get("next") or ["/snmp"])[0])
             self.finish_response(status, where, body)
             return
         if not site.sessions.confirmed(token):
-            self.finish_response(HTTPStatus.SEE_OTHER, "/snmp", b"")   # ask again first
+            self.finish_response(HTTPStatus.SEE_OTHER, path, b"")   # ask again first
             return
-        status, where, body = site.manage_snmp(form, user, lang)
+        if path == "/accounts":
+            status, where, body = site.manage_accounts(form, user, lang)
+        else:
+            status, where, body = site.manage_snmp(form, user, lang)
         self.finish_response(status, where, body)
 
     def import_upload(self, site, path: str) -> None:

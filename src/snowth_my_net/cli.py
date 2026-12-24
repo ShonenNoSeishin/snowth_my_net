@@ -1285,20 +1285,22 @@ def _set_web_password(loaded: LoadedConfig, name: str | None) -> int:
     if not users:
         raise ManualError("no account yet: add one under web.auth.users in "
                           f"{loaded.paths.config_file} (docs/en/web.md)")
+    store = Store(loaded.paths.state_dir / STORE_NAME)
+    # Accounts made on the Accounts page of the interface: in the store, with a role.
+    made = {n for n, account in store.read().items() if account.role and n not in users}
+    every = sorted({*users, *made})
     if name is None:
-        if len(users) > 1:
-            raise ManualError("several accounts: name the one to change ("
-                              + ", ".join(sorted(users)) + ")")
-        name = next(iter(users))
-    if name not in users:
-        raise ManualError(f"no account named '{name}' in web.auth.users ("
-                          + ", ".join(sorted(users)) + ")")
-    chosen = users[name]
-    if chosen.password_file or chosen.password_env:
+        if len(every) > 1:
+            raise ManualError("several accounts: name the one to change (" + ", ".join(every)
+                              + ")")
+        name = every[0]
+    if name not in users and name not in made:
+        raise ManualError(f"no account named '{name}' (" + ", ".join(every) + ")")
+    chosen = users.get(name)
+    if chosen is not None and (chosen.password_file or chosen.password_env):
         source = chosen.password_file or f"${chosen.password_env}"
         raise ManualError(f"the password of '{name}' comes from {source}: change it there, or "
                           "drop password_file/password_env to manage it with this command")
-    store = Store(loaded.paths.state_dir / STORE_NAME)
     store.set(name, hash_password(_ask_password()), must_change=False)
     out(f"password set for '{name}'")
     log.info("password set for web user '%s'", name)

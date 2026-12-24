@@ -335,7 +335,7 @@ td.write { padding: 0 4px; }
 form.cell input { border-color: transparent; border-bottom: 1px dashed var(--line); border-radius: 0; }
 form.cell input:hover, form.cell input:focus { border-radius: 5px; }
 form.cell input::placeholder { color: var(--line); }
-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+nav { flex-wrap: wrap; row-gap: 4px; white-space: nowrap; }   /* wraps rather than hiding the sign-out */
 @media (max-width: 600px) { header { gap: 8px 16px; } nav { order: 3; flex-basis: 100%; } .btn.right { margin-left: 0; } }
 
 /* ---- Chassis bar, identifiers in monospace, a table that keeps its head, LEDs for status. ---- */
@@ -532,6 +532,13 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 .banner { padding: 8px 12px; border-radius: 6px; background: var(--stripe);
   border-left: 3px solid var(--warn); font-size: 13px; margin: 0 0 12px; }
 .banner code { font-size: 12px; }
+
+/* A one-time password, shown once on the Accounts page: big enough to read out, easy to select. */
+.secret { padding: 10px 14px; border-radius: 6px; border: 1px solid var(--ok);
+  background: var(--stripe); margin: 0 0 12px; font-size: 13px; }
+.secret p { margin: 0 0 6px; }
+.secret code.once { display: inline-block; font-size: 18px; letter-spacing: 1px;
+  padding: 4px 10px; border: 1px dashed var(--line); border-radius: 4px; user-select: all; }
 
 /* Narrow screens: the navigation wraps instead of hiding half of its tabs. */
 @media (max-width: 700px) {

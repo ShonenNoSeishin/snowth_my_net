@@ -24,6 +24,7 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | Ports | one device at a time: every port with its state, speed, role, the MACs heard on it and the neighbour announced on it; without a device, the list of devices with how many of their ports are up |
 | Nodes | MAC addresses and where they are, as `nodes.csv`; the name and the description are written straight in the table |
 | SNMP | which addresses are polled, with which credential, and why one does not answer (an account and its password again) |
+| Accounts | who may sign in and with which role; an admin creates, resets and removes accounts here (their password again) |
 | Links | the physical links found through LLDP/CDP, as `links.csv` |
 | Topology | the same links drawn: devices as boxes, links as lines, the best connected device on top |
 | Unreachable | what cannot be polled over SNMP, which neighbours are not polled, which nodes state no name — each with what was tried, why not, and what to try about it |
@@ -252,7 +253,29 @@ terminal interface (`snowth_my_net tui`).
 
 ## Login
 
-Without accounts there is no login, and the interface only listens on the loopback. Declaring a
+**In short, with Docker** (`config/snowth_my_net.yml` on the host):
+
+1. Declare the first account — an admin — and restart the interface:
+
+   ```yaml
+   web:
+     auth:
+       users:
+         - name: alice
+   ```
+
+   ```bash
+   docker compose up -d --force-recreate web     # re-reads the configuration
+   docker compose logs web | grep "sign in once"     # its one-time password
+   ```
+
+2. Sign in with that password at `https://<host>:8443`; the interface asks you to choose your own.
+3. Every other account: the **Accounts** tab ([below](#the-accounts-page)) — no file to edit, no
+   restart, a one-time password shown once on screen for you to hand over.
+
+Password lost: `docker compose exec web snowth_my_net web passwd alice`.
+
+The details follow. Without accounts there is no login, and the interface only listens on the loopback. Declaring a
 name is all it takes — the password is not your business to produce:
 
 ```yaml
@@ -335,7 +358,7 @@ Each account has a `role`, `admin` unless the configuration says otherwise:
 |---|---|
 | `viewer` | read every page, download the exported files, change their own password |
 | `operator` | the same, and name MACs, import names, use the buttons of the Runs page |
-| `admin` | the same, and the SNMP page and the port scan |
+| `admin` | the same, and the SNMP page, the port scan and the Accounts page |
 
 ```yaml
       - name: bob
@@ -343,7 +366,29 @@ Each account has a `role`, `admin` unless the configuration says otherwise:
 ```
 
 A page the role does not reach answers 403 and says which role the account has; its link is not
-shown. The header shows who is signed in and with which role.
+shown. The header shows who is signed in and with which role. An account made on the Accounts
+page gets its role there.
+
+### The Accounts page
+
+An admin sees an **Accounts** tab. Like the SNMP page it asks for the password again, for fifteen
+minutes. It lists every account with its role, where it is declared and whether its password is
+still a one-time one.
+
+* **Create**: a name (letters, digits, `.` `_` `@` `-`) and a role. The page shows a one-time
+  password **once** — it is stored as a hash only, and appears in no log. The person signs in
+  with it and must choose their own before seeing anything.
+* **New password**: replaces the password of an account with a one-time one and closes its
+  sessions — for a forgotten password. Not for an account whose hash comes from a file.
+* **Role** and **Remove**: for the accounts made on this page. A role applies from the next
+  request; a removal closes the sessions at once. An account declared in the configuration
+  keeps the role written there and is changed or removed there.
+* Nobody changes their own account here, so an admin cannot lock themselves out; their own
+  password is the **Password** link.
+* Accounts made here live in `web_accounts.json` with their role. They count only while the
+  configuration declares at least one account: with none, there is no login at all and they
+  are ignored. Each change is logged with the admin who made it, never with a password.
+  `web passwd` reaches them too.
 
 ## Configuration
 

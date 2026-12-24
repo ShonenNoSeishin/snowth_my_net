@@ -29,6 +29,7 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | Topologie | les mêmes liens dessinés : équipements en boîtes, liens en traits, l'équipement le mieux connecté en haut |
 | Inaccessibles | ce qui ne peut pas être interrogé en SNMP, quels voisins ne le sont pas, quels nœuds n'annoncent aucun nom — chacun avec ce qui a été essayé, pourquoi pas, et quoi tenter |
 | Collectes | les 50 dernières exécutions, leur état et le nombre d'équipements qui ont répondu |
+| Comptes | qui peut se connecter et avec quel rôle ; un admin y crée, réinitialise et supprime des comptes (son mot de passe redemandé) |
 | Fichiers | les fichiers exportés présents dans le répertoire de sortie, à télécharger un par un ou tous ensemble dans `snowth-export.zip` |
 | Documentation | l'essentiel dans l'interface, dans sa langue : lire le tableau Nœuds, MAC locaux, adresses qui changent, ce que contient l'export, les limites. Les manuels complets sont dans `docs/` |
 
@@ -262,7 +263,31 @@ restent dans la ligne de commande et dans l'interface en terminal (`snowth_my_ne
 
 ## Connexion
 
-Sans compte, il n'y a pas d'authentification et l'interface n'écoute que sur la boucle locale.
+**En bref, avec Docker** (`config/snowth_my_net.yml` sur l'hôte) :
+
+1. Déclarez le premier compte — un admin — et redémarrez l'interface :
+
+   ```yaml
+   web:
+     auth:
+       users:
+         - name: alice
+   ```
+
+   ```bash
+   docker compose up -d --force-recreate web     # relit la configuration
+   docker compose logs web | grep "sign in once"     # son mot de passe à usage unique
+   ```
+
+2. Connectez-vous avec ce mot de passe sur `https://<host>:8443` ; l'interface vous demande de
+   choisir le vôtre.
+3. Tous les autres comptes : l'onglet **Comptes** ([plus bas](#la-page-comptes)) — aucun fichier
+   à éditer, aucun redémarrage, un mot de passe à usage unique affiché une fois à l'écran, à
+   transmettre.
+
+Mot de passe perdu : `docker compose exec web snowth_my_net web passwd alice`.
+
+Le détail suit. Sans compte, il n'y a pas d'authentification et l'interface n'écoute que sur la boucle locale.
 Déclarer un nom suffit — produire le mot de passe n'est pas votre travail :
 
 ```yaml
@@ -348,7 +373,7 @@ Chaque compte a un `role`, `admin` sauf si la configuration dit autre chose :
 |---|---|
 | `viewer` | lire toutes les pages, télécharger les fichiers exportés, changer son propre mot de passe |
 | `operator` | la même chose, et nommer des MAC, importer des noms, utiliser les boutons de la page Collectes |
-| `admin` | la même chose, et la page SNMP et le scan de ports |
+| `admin` | la même chose, et la page SNMP, le scan de ports et la page Comptes |
 
 ```yaml
       - name: bob
@@ -356,7 +381,31 @@ Chaque compte a un `role`, `admin` sauf si la configuration dit autre chose :
 ```
 
 Une page que le rôle n'atteint pas répond 403 et dit quel rôle a le compte ; son lien n'est pas
-affiché. L'en-tête montre qui est connecté et avec quel rôle.
+affiché. L'en-tête montre qui est connecté et avec quel rôle. Un compte créé dans la page Comptes
+y reçoit son rôle.
+
+### La page Comptes
+
+Un admin voit un onglet **Comptes**. Comme la page SNMP, elle redemande le mot de passe, pour
+quinze minutes. Elle liste chaque compte avec son rôle, l'endroit où il est déclaré et si son mot
+de passe est encore à usage unique.
+
+* **Créer** : un nom (lettres, chiffres, `.` `_` `@` `-`) et un rôle. La page affiche un mot de
+  passe à usage unique **une seule fois** — il n'est stocké que sous forme d'empreinte et
+  n'apparaît dans aucun journal. La personne se connecte avec et doit choisir le sien avant de
+  voir quoi que ce soit.
+* **Nouveau mot de passe** : remplace le mot de passe d'un compte par un mot de passe à usage
+  unique et ferme ses sessions — pour un mot de passe oublié. Pas pour un compte dont l'empreinte
+  vient d'un fichier.
+* **Rôle** et **Supprimer** : pour les comptes créés sur cette page. Un rôle s'applique dès la
+  requête suivante ; une suppression ferme les sessions aussitôt. Un compte déclaré dans la
+  configuration garde le rôle qui y est écrit et se modifie ou se supprime là.
+* Personne ne modifie son propre compte ici, pour qu'un admin ne puisse pas s'enfermer dehors ;
+  son propre mot de passe passe par le lien **Mot de passe**.
+* Les comptes créés ici vivent dans `web_accounts.json` avec leur rôle. Ils ne comptent que tant
+  que la configuration déclare au moins un compte : sans aucun, il n'y a pas d'authentification
+  et ils sont ignorés. Chaque changement est journalisé avec l'admin qui l'a fait, jamais avec un
+  mot de passe. `web passwd` les atteint aussi.
 
 ## Configuration
 

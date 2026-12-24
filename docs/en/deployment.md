@@ -148,9 +148,11 @@ docker compose run --rm snowth check
 docker compose up -d                          # https://<host>:8443 for the web interface
 ```
 
-The web interface asks for an account: declare `web.auth.users` (`- name: alice`) in the
-configuration, restart, read the one-time password with `docker compose logs web`, or set one with
-`docker compose exec web snowth_my_net web passwd alice`. Details in [web.md](web.md#login).
+The web interface asks for an account: declare the first one under `web.auth.users`
+(`- name: alice`) in the configuration, run `docker compose up -d --force-recreate web` (a plain
+restart may keep reading the old file, which is mounted on its own), read its one-time password
+with `docker compose logs web | grep "sign in once"`, sign in and choose your own. Create the
+other accounts, each with a role, on the **Accounts** tab. Details in [web.md](web.md#login).
 
 In `config/snowth_my_net.yml`, secret files are referenced by name (`auth_key_file: snmp_v3_auth`):
 the container sets `SNOWTH_SECRETS_DIR=/run/secrets`, where Compose mounts them.
