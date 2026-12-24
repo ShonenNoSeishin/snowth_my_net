@@ -133,3 +133,19 @@ def test_a_refused_login_keeps_the_name_and_says_it_aloud(site_with_roles):
         page = refused.read().decode()
     assert 'value="admin"' in page and 'role="alert"' in page
     assert PASSWORD not in page
+
+
+def test_the_stylesheet_and_scripts_are_kept_but_pages_never(site_with_roles):
+    from snowth_my_net.web.server import ASSET_VERSION
+
+    base, _site = site_with_roles
+    opener, _jar = browser()
+    with sign_in(opener, base, user="viewer") as response:
+        page = response.read().decode()
+        assert response.headers["Cache-Control"] == "no-store"
+    assert f"/static/style.css?v={ASSET_VERSION}" in page
+    assert f"/static/app.js?v={ASSET_VERSION}" in page
+    with opener.open(f"{base}/static/style.css?v={ASSET_VERSION}") as response:
+        assert "immutable" in response.headers["Cache-Control"]
+    with opener.open(base + "/files") as response:
+        assert response.headers["Cache-Control"] == "no-store"

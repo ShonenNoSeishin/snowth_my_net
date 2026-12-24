@@ -283,7 +283,7 @@ def test_the_page_runs_no_inline_script_and_the_script_is_served(site):
     _s, body = get(site, "/topology")
     scripts = re.findall(r"<script([^>]*)>", body)
     assert scripts and all('src="' in s or 'type="application/json"' in s for s in scripts)
-    assert 'src="/static/topology.js"' in body
+    assert 'src="/static/topology.js?v=' in body
     status, content_type, data = site.respond("/static/topology.js", {})
     assert status == 200 and content_type.startswith("text/javascript") and data
     assert b"innerHTML" not in data and b"eval(" not in data

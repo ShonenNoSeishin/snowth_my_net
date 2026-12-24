@@ -15,6 +15,7 @@ Design, on purpose:
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import sys
@@ -84,6 +85,19 @@ LANG_COOKIE = "snowth_lang"
 log = get_logger("web")
 ASSETS = {"style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8",
           "topology.js": "text/javascript; charset=utf-8"}
+
+
+def _asset_bytes() -> dict[str, bytes]:
+    return {name: resources.files("snowth_my_net.web.assets").joinpath(name).read_bytes()
+            for name in ASSETS}
+
+
+# Read once: they ship with the package. Their URLs carry a hash of their content, so that a
+# browser keeps them for a year and still never runs an old script after an update.
+ASSET_DATA = _asset_bytes()
+ASSET_VERSION = hashlib.sha256(b"".join(ASSET_DATA[name] for name in sorted(ASSET_DATA))
+                               ).hexdigest()[:12]
+STATIC_CACHE = "public, max-age=31536000, immutable"
 CONTENT_TYPES = {".csv": "text/csv; charset=utf-8", ".json": "application/json; charset=utf-8",
                  ".html": "text/html; charset=utf-8", ".dot": "text/plain; charset=utf-8",
                  ".mmd": "text/plain; charset=utf-8"}
@@ -454,7 +468,7 @@ class Site:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {f'<meta http-equiv="refresh" content="{refresh}">' if refresh else ""}
 <title>{esc(title)} — snowth_my_net</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={ASSET_VERSION}">
 </head>
 <body>
 <header>
@@ -468,8 +482,8 @@ class Site:
 </main>
 <footer>{esc(t("web.read_only"))} · {esc(t("web.times", zone=local_zone()))}
  · snowth_my_net {esc(__version__)}</footer>
-<script src="/static/app.js"></script>
-{f'<script src="/static/{script}"></script>' if script else ""}
+<script src="/static/app.js?v={ASSET_VERSION}"></script>
+{f'<script src="/static/{script}?v={ASSET_VERSION}"></script>' if script else ""}
 </body>
 </html>
 """.encode()
@@ -1462,8 +1476,7 @@ class Site:
     def asset(self, name: str) -> tuple[int, str, bytes]:
         if name not in ASSETS:
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
-        data = resources.files("snowth_my_net.web.assets").joinpath(name).read_bytes()
-        return HTTPStatus.OK, ASSETS[name], data
+        return HTTPStatus.OK, ASSETS[name], ASSET_DATA[name]
 
     def bundle(self) -> bytes:
         """Every exported file there is, in one zip: what an audit hands over at the end."""
@@ -1656,7 +1669,9 @@ class Handler(BaseHTTPRequestHandler):
         elif status == HTTPStatus.OK and parsed.path == "/download/" + pages.BUNDLE:
             stamp = self.server.site.clock.now()
             filename = f"snowth-export-{local_time(stamp).replace(' ', '_').replace(':', '')}.zip"
-        self.finish_response(status, content_type, body, filename=filename)
+        cache = STATIC_CACHE if (status == HTTPStatus.OK
+                                 and parsed.path.startswith("/static/")) else ""
+        self.finish_response(status, content_type, body, filename=filename, cache=cache)
 
     def do_POST(self) -> None:             # name imposed by BaseHTTPRequestHandler
         """Only the login and logout forms; every page itself stays a GET. A failure answers
@@ -1819,7 +1834,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def finish_response(self, status: int, content_type: str, body: bytes,
                         set_cookie: str | None = None, clear_cookie: bool = False,
-                        lang_cookie: str | None = None, filename: str = "") -> None:
+                        lang_cookie: str | None = None, filename: str = "",
+                        cache: str = "") -> None:
         """A 303 puts the target in ``content_type``; anything else is a normal answer."""
         self.send_response(status)
         if status == HTTPStatus.SEE_OTHER:
@@ -1843,14 +1859,16 @@ class Handler(BaseHTTPRequestHandler):
         if lang_cookie:
             self.send_header("Set-Cookie", f"{LANG_COOKIE}={lang_cookie}; Path=/; Max-Age=31536000"
                                            "; SameSite=Lax")
-        self.send_security_headers()
+        self.send_security_headers(cache)
         self.end_headers()
         self.wfile.write(body)
 
-    def send_security_headers(self) -> None:
+    def send_security_headers(self, cache: str = "") -> None:
+        """``cache`` only for the packaged stylesheet and scripts: every page, every file and
+        every answer that depends on a session stays ``no-store``."""
         self.send_header("Referrer-Policy", "same-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache or "no-store")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; style-src 'self'; script-src 'self'; "
                          "img-src 'self' data:; connect-src 'self'; form-action 'self'; "
