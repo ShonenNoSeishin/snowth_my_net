@@ -1241,6 +1241,53 @@ def cmd_hooks_test(args: argparse.Namespace) -> int:
     return hooks_exit(EXIT_OK, results)
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    """Serve the installation form; exit 0 once it wrote the deployment, 1 if abandoned."""
+    from snowth_my_net.setup import wizard
+
+    getuid = getattr(os, "getuid", lambda: 10001)
+    getgid = getattr(os, "getgid", lambda: 10001)
+    hostnames = [h.strip() for h in args.hostnames.split(",") if h.strip()]
+    defaults = {"hostnames": list(dict.fromkeys([*hostnames, "localhost", "127.0.0.1"])),
+                "timezone": args.timezone or _local_timezone(),
+                "uid": args.uid if args.uid is not None else getuid(),
+                "gid": args.gid if args.gid is not None else getgid(),
+                "language": args.language}
+    if args.open:
+        import webbrowser
+
+        class Opener:
+            def write(self, text: str) -> None:
+                sys.stdout.write(text)
+                for word in text.split():
+                    if word.startswith("http://127.0.0.1:"):
+                        webbrowser.open(word)
+
+            def flush(self) -> None:
+                sys.stdout.flush()
+
+        return wizard.run(Path(args.dir), defaults, args.listen, args.port, args.public_port,
+                          args.mode, out=Opener())
+    return wizard.run(Path(args.dir), defaults, args.listen, args.port, args.public_port,
+                      args.mode)
+
+
+def _local_timezone() -> str:
+    """The host's zone name (Europe/Brussels), or UTC when it cannot be told."""
+    zone = os.environ.get("TZ", "")
+    if zone and "/" in zone:
+        return zone
+    try:
+        return Path("/etc/timezone").read_text(encoding="utf-8").strip() or "UTC"
+    except OSError:
+        pass
+    try:
+        target = os.readlink("/etc/localtime")
+    except OSError:
+        return "UTC"
+    return target.split("zoneinfo/", 1)[1] if "zoneinfo/" in target else "UTC"
+
+
 def cmd_web(args: argparse.Namespace) -> int:
     from snowth_my_net.web.server import serve
 
@@ -1823,6 +1870,25 @@ def build_parser() -> argparse.ArgumentParser:
                    help="status passed to the hooks (default ok)")
     h.add_argument("--dry-run", action="store_true", help="print the commands only")
     h.set_defaults(func=cmd_hooks_test)
+
+    p = sub.add_parser("setup", parents=[common],
+                       help="the installation form: writes config, secrets, .env and the admin "
+                            "account (served once, on the loopback)")
+    p.add_argument("--dir", default=".", help="the deployment folder (default: here)")
+    p.add_argument("--mode", choices=["server", "portable"], default="server")
+    p.add_argument("--listen", default="127.0.0.1",
+                   help="address the form listens on (0.0.0.0 only inside a container whose "
+                        "port is published on 127.0.0.1)")
+    p.add_argument("--port", type=int, default=0, help="port of the form (default: any free)")
+    p.add_argument("--public-port", type=int, help="the port the browser uses, when published")
+    p.add_argument("--hostnames", default="",
+                   help="comma-separated names and addresses proposed for the certificate")
+    p.add_argument("--timezone", default="", help="proposed time zone")
+    p.add_argument("--uid", type=int, help="user the containers run as (default: this one)")
+    p.add_argument("--gid", type=int, help="group the containers run as (default: this one)")
+    p.add_argument("--language", choices=["fr", "en"], default="fr")
+    p.add_argument("--open", action="store_true", help="open the form in the browser")
+    p.set_defaults(func=cmd_setup)
 
     p = sub.add_parser("web", parents=[common],
                        help="serve the web interface (web: in the configuration); "

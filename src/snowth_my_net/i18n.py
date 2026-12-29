@@ -506,6 +506,154 @@ WEB = {
     "reason.disabled": ("disabled by the configuration", "désactivé par la configuration"),
     "reason.run_timeout": ("run_timeout reached before this device could be polled",
                            "run_timeout atteint avant que cet équipement soit interrogé"),
+    "setup.title": ("Set up snowth_my_net", "Installer snowth_my_net"),
+    "setup.intro": (
+        "One form, and the installer does the rest: the configuration, one file per secret, "
+        "the admin account, then it starts the service. Nothing is written before every field "
+        "is valid. This page is only reachable from this machine, through the link printed in "
+        "the terminal.",
+        "Un formulaire, et l'installeur fait le reste : la configuration, un fichier par "
+        "secret, le compte admin, puis il démarre le service. Rien n'est écrit tant qu'un champ "
+        "n'est pas valide. Cette page n'est joignable que depuis cette machine, par le lien "
+        "affiché dans le terminal."),
+    "setup.footer": ("Setup form, served once on the loopback",
+                     "Formulaire d'installation, servi une seule fois en local"),
+    "setup.forbidden": (
+        "Open the link printed in the terminal: this page needs it.",
+        "Ouvrez le lien affiché dans le terminal : cette page en a besoin."),
+    "setup.fix": ("{count} field(s) to correct, marked below.",
+                  "{count} champ(s) à corriger, signalés ci-dessous."),
+    "setup.existing": (
+        "An installation is already here ({items}): it will be moved into a backup-<time> "
+        "folder, nothing is deleted.",
+        "Une installation existe déjà ({items}) : elle sera déplacée dans un dossier "
+        "backup-<heure>, rien n'est supprimé."),
+    "setup.network": ("Network to map", "Réseau à cartographier"),
+    "setup.allowed": ("Allowed ranges", "Plages autorisées"),
+    "setup.allowed_help": (
+        "Nothing outside these ranges is ever queried. Example: 192.0.2.0/24, 198.51.100.0/24",
+        "Rien en dehors de ces plages n'est jamais interrogé. Exemple : 192.0.2.0/24, "
+        "198.51.100.0/24"),
+    "setup.seeds": ("Starting points", "Points de départ"),
+    "setup.seeds_help": (
+        "One or more switches or routers to start from (core switch, gateway); the neighbours "
+        "they announce are found from there.",
+        "Un ou plusieurs switchs ou routeurs par lesquels commencer (cœur de réseau, "
+        "passerelle) ; les voisins qu'ils annoncent sont trouvés à partir de là."),
+    "setup.exclude": ("Excluded (optional)", "Exclus (facultatif)"),
+    "setup.exclude_help": ("Addresses or ranges never queried, even inside the allowed ranges.",
+                           "Adresses ou plages jamais interrogées, même dans les plages "
+                           "autorisées."),
+    "setup.credentials": ("SNMP credentials", "Identifiants SNMP"),
+    "setup.credentials_help": (
+        "Tried in this order on each device; the first that answers is remembered. Each value "
+        "is written to its own file (mode 600), never into the configuration.",
+        "Essayés dans cet ordre sur chaque équipement ; le premier qui répond est retenu. "
+        "Chaque valeur est écrite dans son propre fichier (mode 600), jamais dans la "
+        "configuration."),
+    "setup.cred.legend": ("Credential {n}", "Identifiant {n}"),
+    "setup.cred.name": ("Name", "Nom"),
+    "setup.cred.name_help": ("A label of yours, e.g. snmp-v2 or v3-core.",
+                             "Une étiquette à vous, par exemple snmp-v2 ou v3-coeur."),
+    "setup.cred.version": ("Version", "Version"),
+    "setup.cred.community": ("Community", "Communauté"),
+    "setup.cred.community_help": ("The SNMP v2c community of the devices.",
+                                  "La communauté SNMP v2c des équipements."),
+    "setup.cred.username": ("User", "Utilisateur"),
+    "setup.cred.username_help": ("The SNMPv3 user configured on the devices.",
+                                 "L'utilisateur SNMPv3 configuré sur les équipements."),
+    "setup.cred.auth": ("Authentication", "Authentification"),
+    "setup.cred.auth_key": ("Authentication key", "Clé d'authentification"),
+    "setup.cred.priv": ("Privacy (encryption)", "Confidentialité (chiffrement)"),
+    "setup.cred.priv_key": ("Privacy key", "Clé de chiffrement"),
+    "setup.cred.key_help": ("At least 8 characters.", "Au moins 8 caractères."),
+    "setup.cred.none": ("none", "aucune"),
+    "setup.cred.scope": ("Only for (optional)", "Seulement pour (facultatif)"),
+    "setup.cred.scope_help": (
+        "Ranges this credential is limited to; empty: every allowed range.",
+        "Plages auxquelles cet identifiant est limité ; vide : toutes les plages autorisées."),
+    "setup.cred.add": ("Add another credential", "Ajouter un autre identifiant"),
+    "setup.account": ("Administrator account", "Compte administrateur"),
+    "setup.admin": ("Name", "Nom"),
+    "setup.admin_help": ("Letters, digits, . _ @ -", "Lettres, chiffres, . _ @ -"),
+    "setup.password": ("Password", "Mot de passe"),
+    "setup.password_help": (
+        "At least 12 characters. Stored as a hash only; it never appears in a log.",
+        "Au moins 12 caractères. Seule une empreinte est stockée ; il n'apparaît dans aucun "
+        "journal."),
+    "setup.password2": ("Password again", "Mot de passe, encore"),
+    "setup.password2_help": ("The same, to catch a typo.", "Le même, pour éviter une faute de "
+                             "frappe."),
+    "setup.schedule": ("Schedule", "Planification"),
+    "setup.collect": ("Collect", "Collecte"),
+    "setup.collect_help": (
+        "Often enough to catch short-lived ARP entries; less often on a small VM.",
+        "Assez souvent pour voir les entrées ARP de courte durée ; moins souvent sur une petite "
+        "VM."),
+    "setup.every": ("every {minutes} min", "toutes les {minutes} min"),
+    "setup.export": ("Export hours", "Heures d'export"),
+    "setup.export_help": ("Hours of the day the files are written, e.g. 11,18.",
+                          "Heures de la journée où les fichiers sont écrits, par exemple 11,18."),
+    "setup.timezone": ("Time zone", "Fuseau horaire"),
+    "setup.timezone_help": ("e.g. Europe/Brussels; the files themselves stay in UTC.",
+                            "Par exemple Europe/Brussels ; les fichiers eux-mêmes restent en "
+                            "UTC."),
+    "setup.access": ("Access to the interface", "Accès à l'interface"),
+    "setup.https_port": ("HTTPS port", "Port HTTPS"),
+    "setup.https_port_help": ("The address people open: https://<this host>:<port>.",
+                              "L'adresse que l'on ouvre : https://<cet hôte>:<port>."),
+    "setup.http_port": ("HTTP port", "Port HTTP"),
+    "setup.http_port_help": ("Plain HTTP, redirected to HTTPS only.",
+                             "HTTP en clair, seulement redirigé vers HTTPS."),
+    "setup.bind": ("Reachable from", "Joignable depuis"),
+    "setup.bind_all": ("the network", "le réseau"),
+    "setup.bind_local": ("this machine only", "cette machine seulement"),
+    "setup.tls_hosts": ("Certificate names", "Noms du certificat"),
+    "setup.tls_hosts_help": (
+        "The names and addresses people type in their browser; the self-signed certificate "
+        "is made for them.",
+        "Les noms et adresses que l'on tape dans le navigateur ; le certificat auto-signé est "
+        "fait pour eux."),
+    "setup.submit": ("Install", "Installer"),
+    "setup.done_title": ("Installed", "Installé"),
+    "setup.done": ("The configuration is written.", "La configuration est écrite."),
+    "setup.done_server": (
+        "Go back to the terminal: the installer starts the service and prints its address. "
+        "You can close this page.",
+        "Retournez au terminal : l'installeur démarre le service et affiche son adresse. Vous "
+        "pouvez fermer cette page."),
+    "setup.done_portable": (
+        "The portable interface starts now; go back to the terminal for its address.",
+        "L'interface portable démarre maintenant ; retournez au terminal pour son adresse."),
+    "setup.written": ("Files written", "Fichiers écrits"),
+    "setup.err.required": ("Required.", "Obligatoire."),
+    "setup.err.network": ("'{item}' is not a range such as 192.0.2.0/24.",
+                          "« {item} » n'est pas une plage comme 192.0.2.0/24."),
+    "setup.err.address": ("'{item}' is not an address or a host name.",
+                          "« {item} » n'est ni une adresse ni un nom d'hôte."),
+    "setup.err.seed_outside": ("{item} is outside the allowed ranges: it would never be queried.",
+                               "{item} est hors des plages autorisées : il ne serait jamais "
+                               "interrogé."),
+    "setup.err.one_credential": ("At least one credential is needed.",
+                                 "Il faut au moins un identifiant."),
+    "setup.err.cred_name": ("1 to 32 letters, digits, . _ -", "1 à 32 lettres, chiffres, . _ -"),
+    "setup.err.duplicate": ("Two credentials have this name.", "Deux identifiants ont ce nom."),
+    "setup.err.v3_key": ("SNMPv3 keys have at least 8 characters.",
+                         "Les clés SNMPv3 font au moins 8 caractères."),
+    "setup.err.priv_without_auth": ("Privacy needs authentication.",
+                                    "Le chiffrement demande l'authentification."),
+    "setup.err.account": ("Letters, digits, . _ @ - (64 at most).",
+                          "Lettres, chiffres, . _ @ - (64 au plus)."),
+    "setup.err.short": ("At least {min} characters.", "Au moins {min} caractères."),
+    "setup.err.mismatch": ("The two passwords differ.", "Les deux mots de passe diffèrent."),
+    "setup.err.same_as_name": ("The password cannot be the account name.",
+                               "Le mot de passe ne peut pas être le nom du compte."),
+    "setup.err.hours": ("Hours from 0 to 23, separated by commas.",
+                        "Des heures de 0 à 23, séparées par des virgules."),
+    "setup.err.port": ("A port from 1 to 65535.", "Un port de 1 à 65535."),
+    "setup.err.same_port": ("Must differ from the HTTPS port.", "Doit différer du port HTTPS."),
+    "setup.err.timezone": ("A zone such as Europe/Brussels or UTC.",
+                           "Un fuseau comme Europe/Brussels ou UTC."),
     "web.role.viewer": ("viewer", "lecteur"),
     "web.role.operator": ("operator", "opérateur"),
     "web.role.admin": ("admin", "admin"),

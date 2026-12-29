@@ -132,6 +132,30 @@ Three services: `snowth` runs [supercronic](https://github.com/aptible/supercron
 terminates TLS in front of it — the interface itself is published nowhere. At start-up it generates the crontab from `schedule:` — no crontab to
 maintain on the host — and runs one collect.
 
+### In one command
+
+```bash
+./install.sh
+```
+
+1. It checks that Docker and Compose are there and usable by this user, then builds the images.
+2. It starts the setup form in a throwaway container: no capability, read-only file system,
+   port published on `127.0.0.1` only, no access log. It prints a link holding a random token;
+   the page answers nothing without it, refuses another host name (DNS rebinding) and another
+   origin, and stops once the form is sent, or after half an hour of inactivity.
+3. The form checks every field, then the configuration with the tool's own parser, before
+   writing anything. It writes `config/snowth_my_net.yml` (0640), one file per secret in
+   `secrets/` (0600), `.env` (0640) and the admin account in `data/web_accounts.json` (0600,
+   a scrypt hash): no one-time password in the logs, the password is the one you typed.
+4. It recreates the containers and waits until the interface answers through nginx, then prints
+   the address to open.
+
+As root, the containers run as user 10001 and the folders are handed to it; as anyone else, they
+run as that user. Over SSH, open the tunnel it prints (`ssh -N -L 8765:127.0.0.1:8765 …`) and
+the link works in your own browser. `SNOWTH_SETUP_PORT` changes the port of the form.
+
+The manual way, for an install that a pipeline or a configuration management tool owns:
+
 ```bash
 git clone https://github.com/ShonenNoSeishin/snowth_my_net.git && cd snowth_my_net
 cp .env.example .env                          # uncomment SNOWTH_UID/SNOWTH_GID = "id -u"/"id -g"

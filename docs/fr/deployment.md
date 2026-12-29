@@ -137,6 +137,34 @@ Trois services : `snowth` fait tourner [supercronic](https://github.com/aptible/
 `nginx` termine le TLS devant elle — l'interface elle-même n'est publiée nulle part. Au démarrage, il génère la crontab à partir de
 `schedule:` — aucune crontab à maintenir sur l'hôte — et lance une collecte.
 
+### En une commande
+
+```bash
+./install.sh
+```
+
+1. Il vérifie que Docker et Compose sont présents et utilisables par cet utilisateur, puis
+   construit les images.
+2. Il lance le formulaire d'installation dans un conteneur jetable : aucune capacité, système de
+   fichiers en lecture seule, port publié sur `127.0.0.1` seulement, aucun journal d'accès. Il
+   affiche un lien qui contient un jeton aléatoire ; la page ne répond rien sans lui, refuse un
+   autre nom d'hôte (DNS rebinding) et une autre origine, et s'arrête dès que le formulaire est
+   envoyé, ou après une demi-heure d'inactivité.
+3. Le formulaire vérifie chaque champ, puis la configuration avec l'analyseur de l'outil
+   lui-même, avant d'écrire quoi que ce soit. Il écrit `config/snowth_my_net.yml` (0640), un
+   fichier par secret dans `secrets/` (0600), `.env` (0640) et le compte admin dans
+   `data/web_accounts.json` (0600, une empreinte scrypt) : aucun mot de passe à usage unique dans
+   les journaux, le mot de passe est celui que vous avez tapé.
+4. Il recrée les conteneurs et attend que l'interface réponde à travers nginx, puis affiche
+   l'adresse à ouvrir.
+
+En root, les conteneurs tournent sous l'utilisateur 10001 et les dossiers lui sont confiés ; sous
+tout autre utilisateur, ils tournent sous celui-ci. En SSH, ouvrez le tunnel qu'il affiche
+(`ssh -N -L 8765:127.0.0.1:8765 …`) et le lien fonctionne dans votre propre navigateur.
+`SNOWTH_SETUP_PORT` change le port du formulaire.
+
+À la main, pour une installation gérée par un pipeline ou un outil de gestion de configuration :
+
 ```bash
 git clone https://github.com/ShonenNoSeishin/snowth_my_net.git && cd snowth_my_net
 cp .env.example .env                          # décommenter SNOWTH_UID/SNOWTH_GID = "id -u"/"id -g"

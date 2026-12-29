@@ -101,6 +101,22 @@ Left open, on purpose:
   `credential add` writing the secret file is the next step for on-site audits, with `init --audit`.
 - A device page (identity, credential, last error, ports, buttons) and a live job progress feed.
 
+## Installer and portable edition (decided 2026-12-29)
+Choices: portable on Windows and Linux (native, uv, no Docker); one local web form for both
+editions; portable credentials and audit data encrypted with a mission password, a "finish the
+audit" button that exports then wipes; updates from a GitHub release whose signature is checked
+before anything is replaced, the previous version kept for a rollback.
+
+1. Done: `install.sh` + `snowth_my_net setup` (server edition). The admin password is chosen in
+   the form, so the one-time password no longer reaches `docker compose logs` on that path.
+2. Portable edition: `install.ps1` / `install-portable.sh` (uv pinned and checked), one process
+   (web + scheduler thread), loopback only, encrypted vault (AES-GCM, scrypt key), "finish the
+   audit". Windows port: `lock.py` (msvcrt), `fresh_temp` modes, `os.getuid`.
+3. Signed releases: a GitHub Actions workflow building the archive, SHA256SUMS and an Ed25519
+   signature; `snowth_my_net update` and an admin button that verify with the embedded public
+   key; a Windows test job. Needs from the owner: a signing key in the repository secrets.
+4. Security review of the installer, the vault and the updater; docs EN/FR.
+
 ## Not audited
 Nothing left in the list of 2026-10-09 (`web/*`, `tui/*`, `entity.py`, `system.py`, `explain.py` were
 read on 2026-10-16). `snmp/values.py` was read where those files lead to it.

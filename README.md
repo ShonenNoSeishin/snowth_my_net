@@ -31,6 +31,22 @@ schedule to any tool. A terminal interface lets you browse, set things by hand a
 Step by step, from an empty directory to the first scan:
 [docs/en/getting-started.md](docs/en/getting-started.md).
 
+### In one command (recommended)
+
+On a Linux server with Docker and its Compose plugin:
+
+```bash
+git clone https://github.com/ShonenNoSeishin/snowth_my_net.git && cd snowth_my_net
+./install.sh
+```
+
+The installer builds the images, then prints a one-time link to a form: the ranges to map, the
+starting switches, the SNMP credentials, the admin account and its password, the schedule and
+the ports. It writes everything (each secret in its own file, mode 600), starts the service,
+waits until it answers and prints its address. Over SSH it tells you the tunnel to open, since
+the form only listens on the server's loopback. Run it again to change the settings: the
+previous ones are moved into `backup-<time>/`. Details: [docs/en/deployment.md](docs/en/deployment.md#in-one-command).
+
 ### With pipx (host cron or systemd)
 
 ```bash

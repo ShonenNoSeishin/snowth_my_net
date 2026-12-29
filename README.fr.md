@@ -39,6 +39,23 @@ la main et de tester des OID.
 Pas à pas, d'un répertoire vide au premier scan :
 [docs/fr/getting-started.md](docs/fr/getting-started.md).
 
+### En une commande (recommandé)
+
+Sur un serveur Linux avec Docker et son extension Compose :
+
+```bash
+git clone https://github.com/ShonenNoSeishin/snowth_my_net.git && cd snowth_my_net
+./install.sh
+```
+
+L'installeur construit les images, puis affiche un lien à usage unique vers un formulaire : les
+plages à cartographier, les switchs de départ, les identifiants SNMP, le compte admin et son mot
+de passe, la planification et les ports. Il écrit tout (chaque secret dans son propre fichier,
+mode 600), démarre le service, attend qu'il réponde et affiche son adresse. En SSH, il indique le
+tunnel à ouvrir, car le formulaire n'écoute que sur la boucle locale du serveur. Relancez-le pour
+changer les réglages : les précédents sont déplacés dans `backup-<time>/`. Détails :
+[docs/fr/deployment.md](docs/fr/deployment.md#en-une-commande).
+
 ### Avec pipx (cron ou systemd de l'hôte)
 
 ```bash
