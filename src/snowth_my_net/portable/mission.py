@@ -46,6 +46,11 @@ EXPORT_TIMEOUT = 600.0
 NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,46}[A-Za-z0-9])?")
 RESERVED = re.compile(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?")
 VARIABLE = re.compile(r"SNOWTH_MISSION_[0-9]{1,4}")
+# What a mission is opened with. Not the accounts nor the sessions of the interface (they decide
+# who gets in), nor the exported files (made again by the next export).
+STATE_FILES = tuple(f"state/{name}" for name in (
+    "state.sqlite", "node_names.json", "services_settings.json", "services_cursor.json",
+    "weak_communities.json", "integrations_status.json", "oui.tsv.gz"))
 LEFT_OUT = re.compile(r"(-wal|-shm|\.lock)$|^web_sessions\.json$|^\..*\.tmp-|^state\.sqlite$")
 
 
@@ -158,8 +163,7 @@ def accept(files: dict[str, bytes]) -> dict[str, bytes]:
                             "it was not opened")
 
     for name in files:
-        if name not in ("config.yml", "secrets.json") and not name.startswith(
-                ("state/", "output/")):
+        if name not in ("config.yml", "secrets.json") and not name.startswith("state/"):
             raise refuse(name[:60])
     try:
         values = json.loads(files["secrets.json"])
@@ -181,8 +185,34 @@ def accept(files: dict[str, bytes]) -> dict[str, bytes]:
         parse_config_text(yaml.safe_dump(data), "mission")
     except (KeyError, TypeError, AttributeError, ValueError, yaml.YAMLError, ConfigError) as exc:
         raise MissionError(f"its configuration cannot be read ({type(exc).__name__})") from None
-    return {**files, "config.yml": yaml.safe_dump(data, sort_keys=False,
-                                                  allow_unicode=True).encode()}
+    return {**{name: files[name] for name in STATE_FILES if name in files},
+            **_integrations(files), "secrets.json": files["secrets.json"],
+            "config.yml": yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode()}
+
+
+def _integrations(files: dict[str, bytes]) -> dict[str, bytes]:
+    """The integrations of a mission come back switched off: each one makes this computer talk
+    to an address the file names, so its reader looks at that address and turns it on. A socket
+    or a file of this computer is never one a mission may name."""
+    from snowth_my_net.integrations.store import KINDS, NAME, SECRETS_DIR, STORE_NAME
+
+    try:
+        items = json.loads(files[f"state/{STORE_NAME}"])["items"]
+    except (KeyError, TypeError, ValueError):
+        return {}
+    kept, found = [], {}
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict) or item.get("kind") not in KINDS or not NAME.fullmatch(
+                str(item.get("name"))) or not str(item.get("url")).startswith(
+                ("https://", "http://")):
+            continue
+        kept.append({k: item[k] for k in ("kind", "name", "url", "host_address", "fingerprint",
+                                          "insecure") if k in item} | {"enabled": False})
+        token = f"state/{SECRETS_DIR}/{item['name']}"
+        if token in files:
+            found[token] = files[token]
+    found[f"state/{STORE_NAME}"] = json.dumps({"items": kept, "disabled": []}).encode()
+    return found
 
 
 def contents(plan: Plan) -> dict[str, bytes]:
@@ -363,7 +393,7 @@ class Mission:
             signature = self._signature()
             files = {"secrets.json": json.dumps(self.variables).encode()}
             for path in self._files():
-                if not LEFT_OUT.search(path.name):
+                if not LEFT_OUT.search(path.name) and path.parent.name != "output":
                     with contextlib.suppress(FileNotFoundError):
                         files[path.relative_to(self.workdir).as_posix()] = path.read_bytes()
             database = self.workdir / "state" / "state.sqlite"

@@ -29,6 +29,10 @@ else works without it.
    * **Finish the audit** asks for the password, exports a last zip, reads it back, then erases
      the mission: data, credentials, encrypted file. If the export fails, nothing is erased.
 
+An integration (Docker, Proxmox VE) comes back switched off when its mission is opened again:
+turn it on after a look at its address. Open a mission someone else made only if you trust them:
+it is refused if it holds anything to run, but it does choose which ranges are queried.
+
 The password is kept nowhere: lost, the mission is lost. The name of a mission is the name of
 its file, which anyone holding the computer can read: prefer a code to a client's name. The zip
 of an export is not encrypted: it is what you hand over.

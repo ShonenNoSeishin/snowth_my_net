@@ -31,6 +31,11 @@ tout le reste marche sans lui.
    * **Terminer l'audit** demande le mot de passe, exporte un dernier zip, le relit, puis efface
      la mission : données, identifiants, fichier chiffré. Si l'export échoue, rien n'est effacé.
 
+Une intégration (Docker, Proxmox VE) revient désactivée quand on rouvre sa mission : activez-la
+après un coup d'œil à son adresse. N'ouvrez la mission de quelqu'un d'autre que si vous lui faites
+confiance : elle est refusée si elle contient de quoi exécuter quelque chose, mais c'est elle qui
+choisit les plages interrogées.
+
 Le mot de passe n'est gardé nulle part : perdu, la mission est perdue. Le nom d'une mission est
 celui de son fichier, que peut lire quiconque tient l'ordinateur : préférez un code au nom d'un
 client. Le zip d'un export n'est pas chiffré : c'est ce que vous remettez.

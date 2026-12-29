@@ -118,14 +118,15 @@ def test_closing_keeps_the_work_and_erases_the_folder(tmp_path):
     mission = make(tmp_path)
     mission.start()
     assert mission.server.server_address[0] == "127.0.0.1"
-    (mission.workdir / "state" / "note.json").write_text('{"kept": true}')
+    (mission.workdir / "state" / "node_names.json").write_text('{"kept": true}')
     assert mission.changed()
     workdir = mission.workdir
     assert mission.close() and not workdir.exists()
     assert [p.name for p in (tmp_path / "missions").iterdir()] == ["Site 42.snowth"]
     again = missions.Mission.open(tmp_path, "Site 42", PASSWORD)
     try:
-        assert json.loads((again.workdir / "state" / "note.json").read_text()) == {"kept": True}
+        kept = (again.workdir / "state" / "node_names.json").read_text()
+        assert json.loads(kept) == {"kept": True}
         with pytest.raises(missions.MissionError, match="open already"):
             missions.Mission.open(tmp_path, "Site 42", PASSWORD)
     finally:
@@ -222,6 +223,52 @@ def test_a_mission_made_by_someone_else_runs_nothing(tmp_path, change, what):
     assert not list((tmp_path / "missions").glob("*.open"))     # nothing was unpacked
 
 
+def test_the_door_is_elsewhere_when_the_folder_keeps_nothing_private(tmp_path, monkeypatch):
+    from snowth_my_net.portable import app
+
+    write = app.atomic_write
+
+    def like_a_usb_stick(path, data, mode):
+        write(path, data, 0o644 if path.is_relative_to(tmp_path) else mode)
+
+    monkeypatch.setattr(app, "atomic_write", like_a_usb_stick)
+    launcher = Launcher(tmp_path)
+    missions.folder(tmp_path).mkdir()
+    door = launcher.make_door()
+    assert not door.is_relative_to(tmp_path / "missions") and door.stat().st_mode & 0o077 == 0
+    assert not list(missions.folder(tmp_path).iterdir())
+    launcher.shut_door()
+    assert not door.parent.exists()
+
+
+def test_a_mission_opens_with_its_integrations_off_and_no_account_but_ours(tmp_path):
+    from snowth_my_net.integrations import store
+    from snowth_my_net.web.auth import hash_password
+
+    make(tmp_path).close()
+    vault, files = Vault.open(tmp_path / "missions" / "Site 42.snowth", PASSWORD)
+    items = [{"kind": "proxmox", "name": "pve", "url": "https://192.0.2.50:8006",
+              "fingerprint": "AB" * 32, "enabled": True},
+             {"kind": "docker", "name": "sock", "url": "unix:///var/run/docker.sock"},
+             {"kind": "docker", "name": "file", "url": "https://h:1", "ca_file": "/etc/passwd"}]
+    vault.save({**files,
+                "state/integrations.json": json.dumps({"items": items, "disabled": []}).encode(),
+                "state/integration_secrets/pve": b"u@pve!t=s", "state/other": b"x",
+                "state/web_accounts.json": json.dumps({"users": {"eve": {
+                    "hash": hash_password("x" * 12), "role": "admin"}}}).encode()})
+    mission = missions.Mission.open(tmp_path, "Site 42", PASSWORD)
+    try:
+        mission.start()
+        found = {i.name: i for i in store.every(mission.loaded)}
+        assert set(found) == {"pve", "file"} and not any(i.enabled for i in found.values())
+        assert store.token_of(mission.loaded, found["pve"]) == "u@pve!t=s"
+        assert found["file"].cfg.ca_file is None
+        assert mission.server.site.account_of("eve") is None
+        assert not (mission.workdir / "state" / "other").exists()
+    finally:
+        mission.close()
+
+
 def test_what_this_program_decides_is_not_read_from_the_file(tmp_path):
     import yaml
 
@@ -255,13 +302,17 @@ def test_the_token_is_not_an_argument_of_the_browser(tmp_path, monkeypatch):
     def browser(address):
         opened.append(address)
         door = Path(urllib.parse.unquote(urllib.parse.urlparse(address).path))
-        assert door.stat().st_mode & 0o077 == 0
+        assert door.stat().st_mode & 0o077 == 0 and out.getvalue().split("?t=")[1][:20] not in (
+            door.read_text())
         link = re.search(r"url=(http://[^\"]+)", door.read_text()).group(1)
         parsed = urllib.parse.urlparse(link)
         status, cookie, page = ask(parsed.port, "GET", "/?" + parsed.query)
         assert status == 200 and "SameSite=Strict" in cookie and 'content="0;url=/"' in page
+        assert not door.exists()
+        assert ask(parsed.port, "GET", "/?" + parsed.query)[0] == 403          # it worked once
         assert ask(parsed.port, "GET", "/", cookie.split(";")[0])[0] == 200
-        ask(parsed.port, "POST", "/quit", cookie.split(";")[0], token=parsed.query[2:])
+        ask(parsed.port, "POST", "/quit", cookie.split(";")[0],
+            token=cookie.split(";")[0].split("=", 1)[1])
 
     monkeypatch.setattr(app.webbrowser, "open", browser)
     monkeypatch.setattr(app.signal, "signal", lambda *a: None)

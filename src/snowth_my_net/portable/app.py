@@ -6,9 +6,13 @@ pages. One mission is open at a time; its interface is a second server on the sa
 
 from __future__ import annotations
 
+import contextlib
 import hmac
+import os
+import secrets
 import signal
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -34,6 +38,8 @@ class Launcher(Wizard):
         self.mission: missions.Mission | None = None
         self.address = ""
         self.quit = threading.Event()
+        self.code = secrets.token_urlsafe(32)    # opens the page once, for the browser started
+        self.door: Path | None = None            # the private file that code is in
         self._busy = threading.Lock()
         self._mistakes = 0
         self._until = 0.0
@@ -73,6 +79,42 @@ class Launcher(Wizard):
                          f'{esc(t("portable.is_open", name=self.mission.name))}</p>'
                          f'<p><a class="btn primary" data-go href="{esc(self.address)}">'
                          f'{esc(t("portable.go"))}</a></p>')
+
+    # ----------------------------------------------------------------- the way in
+
+    def make_door(self) -> Path:
+        """Anyone on the computer can read the arguments of a process, the browser's included:
+        it is given a file that leads to the page, never the link. The file is this user's
+        alone, and what is in it works once."""
+        text = (f'<!doctype html><meta charset="utf-8"><title>snowth_my_net</title>'
+                f'<meta http-equiv="refresh" content="0;url={esc(self.home)}?once={self.code}">')
+        door = missions.folder(self.root) / "start.html"
+        if os.name == "posix":
+            atomic_write(door, text.encode(), 0o600)
+            if door.stat().st_mode & 0o077 == 0:
+                self.door = door
+                return door
+            door.unlink()                        # a USB stick: no file there is private
+        base = os.environ.get("LOCALAPPDATA") if os.name == "nt" else None
+        self.door = Path(tempfile.mkdtemp(prefix="snowth-start-", dir=base)) / "start.html"
+        atomic_write(self.door, text.encode(), 0o600)
+        return self.door
+
+    def use_code(self, given: str) -> bool:
+        with self._busy:
+            right = bool(self.code) and hmac.compare_digest(given.encode(), self.code.encode())
+            if right:
+                self.code = ""
+                self.shut_door()
+            return right
+
+    def shut_door(self) -> None:
+        if self.door is not None:
+            self.door.unlink(missing_ok=True)
+            if self.door.parent.name.startswith("snowth-start-"):
+                with contextlib.suppress(OSError):
+                    self.door.parent.rmdir()
+            self.door = None
 
     # ----------------------------------------------------------------- actions
 
@@ -156,9 +198,11 @@ class Launcher(Wizard):
 class LauncherHandler(Handler):
     def do_GET(self) -> None:                # name imposed by BaseHTTPRequestHandler
         path = urlparse(self.path).path
-        given = (parse_qs(urlparse(self.path).query).get("t") or [""])[0]
-        if path == "/" and given and Wizard.loopback_host(self.headers.get("Host")) and (
-                hmac.compare_digest(given.encode(), self.wizard.token.encode())):
+        query = parse_qs(urlparse(self.path).query)
+        once, given = ((query.get(key) or [""])[0] for key in ("once", "t"))
+        if path == "/" and Wizard.loopback_host(self.headers.get("Host")) and (
+                (given and hmac.compare_digest(given.encode(), self.wizard.token.encode()))
+                or (once and self.wizard.use_code(once))):
             # A page rather than a redirect: coming from a file, a browser would not send a
             # Strict cookie along the redirect; from a page of this server, it does.
             self.answer(HTTPStatus.OK, b'<!doctype html><meta http-equiv="refresh" '
@@ -222,14 +266,8 @@ def run(root: Path, language: str = "fr", port: int = 0, browse: bool = True,
     for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
         if hasattr(signal, name) and threading.current_thread() is threading.main_thread():
             signal.signal(getattr(signal, name), lambda *_: launcher.quit.set())
-    # Anyone on the computer can read the arguments of a process, the browser's included: it is
-    # given a private file that leads to the link, never the link.
-    door = missions.folder(root) / ".start.html"
     if browse:
-        atomic_write(door, f'<!doctype html><meta charset="utf-8"><title>snowth_my_net</title>'
-                           f'<meta http-equiv="refresh" content="0;url={esc(link)}">'.encode(),
-                     0o600)
-        webbrowser.open(door.as_uri())
+        webbrowser.open(launcher.make_door().as_uri())
     code = 0
     try:
         while not launcher.quit.wait(0.5):
@@ -246,7 +284,7 @@ def run(root: Path, language: str = "fr", port: int = 0, browse: bool = True,
             if left:
                 print(f"{left}: {mission.workdir}", file=out, flush=True)
                 code = 1
-        door.unlink(missing_ok=True)
+        launcher.shut_door()
         server.shutdown()
         server.server_close()
     return code
