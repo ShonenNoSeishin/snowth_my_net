@@ -90,11 +90,14 @@ class Launcher(Wizard):
                 f'<meta http-equiv="refresh" content="0;url={esc(self.home)}?once={self.code}">')
         door = missions.folder(self.root) / "start.html"
         if os.name == "posix":
-            atomic_write(door, text.encode(), 0o600)
+            # An empty file first: on a USB stick no file is private, and the code must not
+            # have been there even for a moment.
+            atomic_write(door, b"", 0o600)
             if door.stat().st_mode & 0o077 == 0:
+                atomic_write(door, text.encode(), 0o600)
                 self.door = door
                 return door
-            door.unlink()                        # a USB stick: no file there is private
+            door.unlink()
         base = os.environ.get("LOCALAPPDATA") if os.name == "nt" else None
         self.door = Path(tempfile.mkdtemp(prefix="snowth-start-", dir=base)) / "start.html"
         atomic_write(self.door, text.encode(), 0o600)

@@ -229,6 +229,7 @@ def test_the_door_is_elsewhere_when_the_folder_keeps_nothing_private(tmp_path, m
     write = app.atomic_write
 
     def like_a_usb_stick(path, data, mode):
+        assert data == b"" or not path.is_relative_to(tmp_path)       # the code never went there
         write(path, data, 0o644 if path.is_relative_to(tmp_path) else mode)
 
     monkeypatch.setattr(app, "atomic_write", like_a_usb_stick)
