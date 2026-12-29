@@ -27,7 +27,7 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | Accounts | who may sign in and with which role; an admin creates, resets and removes accounts here (their password again) |
 | Links | the physical links found through LLDP/CDP, as `links.csv` |
 | Topology | the same links drawn: devices as boxes, links as lines, the best connected device on top |
-| Services | the services the hosts run, from the last service scans: what each one is, its category, how sure (hover for why), the application you give it in the cell, first and last seen; views for the identified ones, the open ports no rule names, and the ones gone (`services.enabled`) |
+| Services | the services the hosts run, from the last service scans: what each one is, its category, how sure (hover for why), the application you give it in the cell, first and last seen; views for the identified ones, the open ports no rule names, and the ones gone. Above the table, one line says when the scan runs and how the last one went; an admin has *Scan now* and, folded away, when it runs (never, daily, weekly, at what time) and how hard (discreet, normal, thorough), each with its estimated connections and duration and what it may set off |
 | Unreachable | what cannot be polled over SNMP, which neighbours are not polled, which nodes state no name — each with what was tried, why not, and what to try about it |
 | Runs | the last 50 runs, their status and how many devices answered |
 | Files | the exported files present in the output directory, to download one by one or all at once in `snowth-export.zip`; *Network summary* makes `report.html` now, in the page's language, to read, print or save |

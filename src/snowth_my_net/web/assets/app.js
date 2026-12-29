@@ -292,3 +292,13 @@ document.addEventListener("keydown", function (event) {
     if (summary) { summary.focus(); }
   });
 });
+
+// Service scan settings: the day is asked only for a weekly scan.
+(function () {
+  var every = document.getElementById("svc-every");
+  var day = document.querySelector("select[data-weekly]");
+  if (!every || !day) { return; }
+  function sync() { day.hidden = every.value !== "weekly"; }
+  every.addEventListener("change", sync);
+  sync();
+})();

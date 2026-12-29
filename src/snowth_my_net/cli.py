@@ -1524,16 +1524,35 @@ def _services_edit(loaded: LoadedConfig, args: argparse.Namespace) -> int:
 
 def _services_scan(loaded: LoadedConfig, args: argparse.Namespace) -> int:
     """Scan, a batch at a time; the state lock is held only to read and to write a batch."""
+    from datetime import datetime
+
     from snowth_my_net.enrich import scan
     from snowth_my_net.merge.view import build_view
     from snowth_my_net.services import run as services_run
+    from snowth_my_net.services import settings as service_settings
     from snowth_my_net.services.identify import DefinitionError
 
+    chosen = service_settings.effective(loaded)
+    if args.scheduled:
+        last = None
+        if loaded.paths.state_file.exists():
+            conn = open_db(loaded.paths.state_file, readonly=True)
+            try:
+                row = conn.execute("SELECT MAX(started_at) FROM runs WHERE command = 'services'"
+                                   ).fetchone()
+            finally:
+                conn.close()
+            if row and row[0]:
+                last = datetime.fromtimestamp(row[0]).astimezone()
+        if not service_settings.is_due(chosen, datetime.now().astimezone(), last):
+            log.debug("services scan: not due (%s at %s)", chosen.every, chosen.at)
+            return EXIT_OK
+    elif not chosen.enabled and not args.force:
+        raise ManualError("the service scan is off (services.enabled, or the Services page): "
+                          "it opens connections to many ports of every host. Turn it on, or "
+                          "add --force for one run.")
+    loaded = service_settings.apply(loaded, chosen)
     cfg = loaded.cfg.services
-    if not cfg.enabled and not args.force:
-        raise ManualError("services.enabled is false: the service scan is off (it opens "
-                          "connections to many ports of every host). Turn it on, or add "
-                          "--force for one run.")
     now = Clock().now()
     with Locked(loaded, "services scan", loaded.cfg.general.lock_wait.default):
         conn = open_db(loaded.paths.state_file)
@@ -2091,6 +2110,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", default="", help="depend: what the dependency is called")
     p.add_argument("--force", action="store_true",
                    help="scan: even when services.enabled is false (one run, by hand)")
+    p.add_argument("--scheduled", action="store_true",
+                   help="scan: only if its time has come (services.every, services.at, or the "
+                        "Services page); otherwise exit at once — what the scheduler runs")
     p.set_defaults(func=cmd_services)
 
     p = sub.add_parser("names", parents=[common],

@@ -607,3 +607,39 @@ form.setup button.add-cred { margin: 0 0 12px; }
   form.setup .field .help, form.setup .field .field-error { grid-column: 1; }
   form.setup .field label { padding-top: 0; }
 }
+
+/* Services page: one line of state and one button; the settings fold away. */
+.svc-panel { margin: 0 0 14px; }
+.svc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.svc-state { margin: 0; font-size: 13px; color: var(--muted); flex: 1 1 24em; }
+.svc-settings { margin: 8px 0 0; }
+.svc-settings > summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.svc-settings form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 14px 16px; margin: 8px 0 0; }
+.svc-settings .when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  font-size: 13px; margin: 0 0 12px; }
+.svc-settings select { font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.svc-settings .cards { border: 0; padding: 0; margin: 0 0 12px; display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.svc-settings .cards legend { font-size: 12.5px; color: var(--muted); padding: 0 0 6px; }
+.svc-settings .card { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 12px; cursor: pointer; background: var(--bg); font-size: 12.5px;
+  position: relative; }
+.svc-settings .card:has(input:checked) { border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent); }
+.svc-settings .card input { position: absolute; opacity: 0; pointer-events: none; }
+.svc-settings .card:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.svc-settings .card .title { font-weight: 600; font-size: 13.5px; text-transform: capitalize; }
+.svc-settings .card .what, .svc-settings .card .risk { color: var(--muted); }
+.svc-settings .card .guess { font-family: var(--mono); font-size: 12px; }
+.svc-warning { border-left: 3px solid var(--warn); background: var(--stripe); padding: 8px 12px;
+  border-radius: 4px; font-size: 12.5px; margin: 0 0 12px; }
+.svc-warning p { margin: 0 0 4px; font-weight: 600; }
+.svc-warning ul { margin: 0; padding-left: 18px; color: var(--muted); }
+button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit;
+  font-size: 12.5px; text-decoration: underline; padding: 0; }
+.svc-head button.primary, .svc-settings button.primary { background: var(--accent);
+  border: 1px solid var(--accent); color: var(--panel); border-radius: 6px; padding: 6px 16px;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.svc-head button.primary:disabled { opacity: .55; cursor: progress; }

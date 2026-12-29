@@ -96,7 +96,7 @@ quand la commande a été interrompue. Une commande qui écrit attend le verrou 
 
 | Commande | Ce qu'elle fait | Options |
 |---|---|---|
-| `services` | `scan` : trouver les services des hôtes (scan de ports, puis les règles ; `services.enabled`) ; `show` : les lister ; `label ADDRESS:PORT APPLICATION` : dire à quelle application l'un appartient ; `depend` / `undepend` : déclarer ou retirer une dépendance entre services | `--category`, `--kind` (`path` ou `hub`), `--name`, `--force` (scanner une fois même si `services.enabled` est désactivé), des adresses |
+| `services` | `scan` : trouver les services des hôtes (scan de ports, puis les règles ; `services.enabled`) ; `show` : les lister ; `label ADDRESS:PORT APPLICATION` : dire à quelle application l'un appartient ; `depend` / `undepend` : déclarer ou retirer une dépendance entre services | `--category`, `--kind` (`path` ou `hub`), `--name`, `--force` (scanner une fois même si `services.enabled` est désactivé), `--scheduled` (seulement quand l'heure est venue : ce que le planificateur lance toutes les demi-heures), des adresses |
 | `web` | sert l'interface web | `--bind`, `--port`, `--trusted-proxy`, `--hash-password` (affiche l'empreinte d'un mot de passe, pour un compte dont le mot de passe vit dans un fichier) |
 | `web passwd` | règle sur place le mot de passe d'un compte web | le compte, s'il y en a plusieurs |
 | `oui-update` | rafraîchit la base des constructeurs depuis l'IEEE | `--from-file` (fichiers CSV récupérés avant) |

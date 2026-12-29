@@ -24,7 +24,7 @@ from snowth_my_net.logs import get_logger
 log = get_logger("web")
 
 ACTIONS = ("collect", "discover", "export", "push", "names")
-JOBS = (*ACTIONS, "scan", "audit")       # asked on a page (a scan, the SNMP audit), not by a button
+JOBS = (*ACTIONS, "scan", "audit", "services")   # asked on a page, not by a Runs button
 GRACE = 30                                       # seconds added to the run timeout, to kill it
 
 
@@ -101,7 +101,8 @@ class Runner:
 
     def argv(self, what: str, extra: tuple[str, ...] = ()) -> list[str]:
         """The command line a reader would have typed, run without a shell."""
-        words = ["names", "ask"] if what == "names" else [what]     # the command has an action
+        # the commands that have an action word
+        words = {"names": ["names", "ask"], "services": ["services", "scan"]}.get(what, [what])
         return [sys.executable, "-m", "snowth_my_net", "--config", self.config_file,
                 "--json", *words, *extra]
 
@@ -175,6 +176,11 @@ def phrase(what: str, done: subprocess.CompletedProcess) -> tuple[str, dict] | N
                                  "checked": payload.get("checked", "?")}
         if what == "export":
             return "job.export", {"count": len(payload.get("written") or [])}
+        if what == "services":
+            return "job.services", {"scanned": payload.get("scanned", "?"),
+                                    "named": payload.get("services", "?"),
+                                    "unclaimed": payload.get("unclaimed", "?"),
+                                    "remaining": payload.get("remaining", 0)}
         if what == "push":
             results = payload.get("results") or []
             return "job.push", {"ok": sum(1 for r in results if r.get("ok")),

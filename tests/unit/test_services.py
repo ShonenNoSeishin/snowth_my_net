@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.parse
+from datetime import UTC
 from http import HTTPStatus
 
 import pytest
@@ -235,16 +236,6 @@ def test_services_csv_and_the_snapshot_only_with_the_scan_on(tmp_path):
     repo.conn.close()
 
 
-def test_the_schedule_runs_the_scan_only_when_on(tmp_path):
-    from snowth_my_net.schedule.planning import cron_lines as plan
-
-    loaded = loaded_with(tmp_path)
-    assert not any("services" in line.command for line in plan(loaded))
-    loaded.cfg.services.enabled = True
-    line = next(line for line in plan(loaded) if "services" in line.command)
-    assert line.schedule == "0 2 * * *" and line.command[-2:] == ["services", "scan"]
-
-
 def test_a_scan_by_hand_needs_the_scan_on_or_force(tmp_path, monkeypatch):
     from snowth_my_net.cli import main
 
@@ -381,3 +372,138 @@ def test_the_summary_page_allows_its_own_style_and_nothing_else(site_with_roles)
         assert "attachment" in response.headers["Content-Disposition"]
     with viewer.open(base + "/nodes") as response:         # the next page keeps the usual one
         assert "script-src 'self'" in response.headers["Content-Security-Policy"]
+
+
+# --------------------------------------------------------------------------- when it runs
+
+
+def test_the_interface_settings_win_over_the_file_until_reset(tmp_path):
+    from snowth_my_net.services import settings as s
+
+    loaded = loaded_with(tmp_path)
+    assert s.effective(loaded).every == "off" and s.effective(loaded).source == "configuration"
+    chosen = s.save(loaded, "weekly", "03:30", "sat", "discreet")
+    assert (chosen.every, chosen.at, chosen.weekday, chosen.profile, chosen.rate) == (
+        "weekly", "03:30", "sat", "quick", 20)
+    assert chosen.source == "interface" and s.effective(loaded) == chosen
+    applied = s.apply(loaded, chosen).cfg.services
+    assert applied.enabled and applied.profile == "quick" and not applied.http_probe
+    assert loaded.cfg.services.profile == "common"           # the original is untouched
+    for bad in (("hourly", "03:30", "sat", "normal"), ("daily", "03:15", "sat", "normal"),
+                ("daily", "03:30", "sat", "loud")):
+        with pytest.raises(ValueError):
+            s.save(loaded, *bad)
+    assert s.forget(loaded).source == "configuration"
+
+
+def test_a_scan_is_due_once_in_its_window():
+    from datetime import datetime, timedelta
+
+    from snowth_my_net.services import settings as s
+
+    daily = s.Settings("daily", "02:00", "sun", "normal", "known", "common", 100, True, "x")
+    at = datetime(2027, 1, 13, 2, 0, tzinfo=UTC)          # a Wednesday
+    assert s.is_due(daily, at + timedelta(minutes=5), None)
+    assert not s.is_due(daily, at + timedelta(minutes=5), at + timedelta(minutes=1))   # done
+    assert s.is_due(daily, at + timedelta(minutes=5), at - timedelta(hours=20))
+    assert not s.is_due(daily, at + timedelta(hours=10), None)      # missed: not at noon
+    assert not s.is_due(daily, at - timedelta(minutes=5), None)
+    weekly = s.Settings("weekly", "02:00", "sat", "normal", "known", "common", 100, True, "x")
+    assert not s.is_due(weekly, at + timedelta(minutes=5), None)
+    assert s.is_due(weekly, at + timedelta(days=3, minutes=5), None)
+    assert s.next_run(weekly, at).weekday() == 5
+    off = s.Settings("off", "02:00", "sat", "normal", "known", "common", 100, True, "x")
+    assert not s.is_due(off, at, None) and s.next_run(off, at) is None
+
+
+def test_the_estimate_counts_connections_and_minutes():
+    from snowth_my_net.services import settings as s
+
+    normal = s.Settings("daily", "02:00", "sun", "normal", "known", "common", 100, True, "x")
+    guess = s.estimate(normal, 60, 254)
+    assert guess.addresses == 60 and guess.connections == 60_000 and guess.minutes == 13
+    thorough = s.Settings("daily", "02:00", "sun", "thorough", "ranges", "common", 300, True, "x")
+    assert s.estimate(thorough, 60, 254).addresses == 254
+
+
+def test_the_scheduler_asks_every_half_hour_and_runs_only_when_due(tmp_path, monkeypatch):
+    from snowth_my_net.cli import main
+    from snowth_my_net.schedule.planning import cron_lines
+    from snowth_my_net.services import settings as s
+
+    loaded = loaded_with(tmp_path)
+    line = next(line for line in cron_lines(loaded) if "services" in line.command)
+    assert line.schedule == "*/30 * * * *" and line.command[-1] == "--scheduled"
+    config = tmp_path / "c.yml"
+    config.write_text(f"version: 1\ngeneral: {{state_dir: {tmp_path / 'state'}, output_dir: "
+                      f"{tmp_path / 'out'}, secrets_dir: {tmp_path}}}\n"
+                      "discovery: {seeds: [192.0.2.1], allowed: [192.0.2.0/24]}\n")
+    called = []
+    monkeypatch.setattr(scan, "run", lambda batch, profile, rate=None, http=False: called.append(
+        batch) or [])
+    assert main(["--config", str(config), "services", "scan", "--scheduled"]) == 0
+    monkeypatch.setattr(s, "is_due", lambda settings, now, last: True)
+    assert main(["--config", str(config), "services", "scan", "--scheduled"]) == 0
+    repo = Repo(open_db(tmp_path / "state" / "state.sqlite", readonly=True))
+    assert [r["command"] for r in repo.recent_runs(20)].count("services") == 1   # when due
+    repo.conn.close()
+
+
+def test_the_panel_shows_state_to_all_and_controls_to_an_admin(site_with_roles):
+    base, _site = site_with_roles
+    viewer, _jar = browser()
+    with sign_in(viewer, base, user="viewer"):
+        pass
+    viewer.open(base + "/?lang=en").read()
+    with viewer.open(base + "/services") as response:
+        page = response.read().decode()
+    assert "Service scan: off" in page and "/services-run" not in page
+    admin, _jar = browser()
+    with sign_in(admin, base, user="admin"):
+        pass
+    admin.open(base + "/?lang=en").read()
+    with admin.open(base + "/services") as response:
+        page = response.read().decode()
+    assert 'action="/services-run"' in page and 'name="intensity"' in page
+    assert "Tell whoever watches this network" in page
+
+
+def test_only_an_admin_changes_or_starts_the_scan(site_with_roles):
+    from tests.unit.test_web_audit_ux import Recording
+
+    base, site = site_with_roles
+    site.jobs = Recording()
+    settings = urllib.parse.urlencode({"every": "daily", "at": "01:30", "weekday": "sun",
+                                       "intensity": "discreet"}).encode()
+    operator, _jar = browser()
+    with sign_in(operator, base, user="operator"):
+        pass
+    for path, body in (("/services-settings", settings), ("/services-run", b"x=1")):
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            operator.open(base + path, body)
+        assert refused.value.code == HTTPStatus.FORBIDDEN
+    admin, _jar = browser()
+    with sign_in(admin, base, user="admin"):
+        pass
+    with admin.open(base + "/services-settings", settings) as response:
+        assert response.url.endswith("/services")
+    from snowth_my_net.services import settings as s
+    assert s.effective(site.loaded).at == "01:30"
+    with admin.open(base + "/services-run", b"x=1") as response:
+        assert response.url.endswith("/services")
+    assert site.jobs.started[-1][0] == "services" and site.jobs.started[-1][2] == ("--force",)
+    bad = urllib.parse.urlencode({"every": "always", "at": "01:30", "weekday": "sun",
+                                  "intensity": "discreet"}).encode()
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        admin.open(base + "/services-settings", bad)
+    assert refused.value.code == HTTPStatus.BAD_REQUEST
+    with admin.open(base + "/services-settings", b"reset=1") as response:
+        assert response.url.endswith("/services")
+    assert s.effective(site.loaded).source == "configuration"
+
+
+def test_the_runner_starts_the_service_scan_command():
+    from snowth_my_net.web.jobs import Runner
+
+    argv = Runner("c.yml", 60).argv("services", ("--force",))
+    assert argv[-3:] == ["services", "scan", "--force"]

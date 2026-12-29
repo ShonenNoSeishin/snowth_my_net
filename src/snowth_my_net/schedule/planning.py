@@ -52,9 +52,10 @@ def cron_lines(loaded: LoadedConfig, binary: str | None = None,
         if not loaded.cfg.push.targets:
             command.append("--no-push")
         lines.append(CronLine(cfg.export_push, command, "export the files and push them"))
-    if cfg.services and loaded.cfg.services.enabled:
-        lines.append(CronLine(cfg.services, [*base, "services", "scan"],
-                              "find the services the hosts run (port scan, then identify)"))
+    # Every half hour, the service scan asks itself whether it is due (services.every and
+    # services.at, or what the Services page set): a change in the browser needs no restart.
+    lines.append(CronLine("*/30 * * * *", [*base, "services", "scan", "--scheduled"],
+                          "the service scan, when its time has come (otherwise exits at once)"))
     if cfg.names and loaded.cfg.names.probe:
         lines.append(CronLine(cfg.names, [*base, "names", "ask"],
                               "ask the hosts their own names (answers are cached)"))

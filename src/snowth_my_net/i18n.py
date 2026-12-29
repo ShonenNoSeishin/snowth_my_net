@@ -782,6 +782,101 @@ WEB = {
         "quand le scan de services est activé, d'un scan de ports. En lecture seule : rien n'a "
         "été modifié sur aucun équipement."),
     "web.files.report": ("Network summary (HTML)", "Synthèse du réseau (HTML)"),
+    "svc.state.on": ("Service scan:", "Scan de services :"),
+    "svc.state.off": ("Service scan: off — nothing is scanned until you choose when.",
+                      "Scan de services : désactivé — rien n'est scanné tant que vous ne "
+                      "choisissez pas quand."),
+    "svc.when.daily": ("every day at {at}", "chaque jour à {at}"),
+    "svc.when.weekly": ("every {day} at {at}", "chaque {day} à {at}"),
+    "svc.state.next": ("next: {when}", "prochain : {when}"),
+    "svc.state.last": ("last: {when}, {status}, {scanned} address(es), {named} service(s)",
+                       "dernier : {when}, {status}, {scanned} adresse(s), {named} service(s)"),
+    "svc.state.running": ("running for {seconds} s…", "en cours depuis {seconds} s…"),
+    "svc.run_now": ("Scan now", "Lancer maintenant"),
+    "svc.settings": ("Scan settings", "Réglages du scan"),
+    "svc.when": ("When", "Quand"),
+    "svc.weekday": ("Day", "Jour"),
+    "svc.at": ("at", "à"),
+    "svc.every.off": ("never (by hand only)", "jamais (à la main seulement)"),
+    "svc.every.daily": ("every day", "chaque jour"),
+    "svc.every.weekly": ("every week", "chaque semaine"),
+    "svc.day.mon": ("Monday", "lundi"),
+    "svc.day.tue": ("Tuesday", "mardi"),
+    "svc.day.wed": ("Wednesday", "mercredi"),
+    "svc.day.thu": ("Thursday", "jeudi"),
+    "svc.day.fri": ("Friday", "vendredi"),
+    "svc.day.sat": ("Saturday", "samedi"),
+    "svc.day.sun": ("Sunday", "dimanche"),
+    "svc.intensity": ("Intensity", "Intensité"),
+    "svc.intensity.discreet": ("discreet", "discret"),
+    "svc.intensity.normal": ("normal", "normal"),
+    "svc.intensity.thorough": ("thorough", "complet"),
+    "svc.intensity.custom": ("as configured", "selon la configuration"),
+    "svc.does.discreet": (
+        "The 100 most common ports of the addresses already known, 20 probes a second, no "
+        "version asked.",
+        "Les 100 ports les plus courants des adresses déjà connues, 20 sondes par seconde, sans "
+        "demander les versions."),
+    "svc.does.normal": (
+        "The 1000 most common ports of the addresses already known, 100 probes a second, "
+        "versions and web page titles read.",
+        "Les 1000 ports les plus courants des adresses déjà connues, 100 sondes par seconde, "
+        "versions et titres des pages web lus."),
+    "svc.does.thorough": (
+        "Every address of the allowed ranges, 1000 ports each, 300 probes a second, versions "
+        "and titles: finds hosts nothing else saw.",
+        "Chaque adresse des plages autorisées, 1000 ports chacune, 300 sondes par seconde, "
+        "versions et titres : trouve des hôtes que rien d'autre n'a vus."),
+    "svc.guess": ("{addresses} address(es) · ≈ {connections} connections · ≈ {minutes} min",
+                  "{addresses} adresse(s) · ≈ {connections} connexions · ≈ {minutes} min"),
+    "svc.guess_none": ("no address to scan: discovery.allowed holds none of them",
+                       "aucune adresse à scanner : discovery.allowed n'en contient aucune"),
+    "svc.risk.discreet": (
+        "Low noise: looks like ordinary traffic to most firewalls; names fewer services.",
+        "Peu de bruit : ressemble à du trafic ordinaire pour la plupart des pare-feu ; nomme "
+        "moins de services."),
+    "svc.risk.normal": (
+        "Visible: an IDS or a firewall with scan detection will probably raise an alert, once a "
+        "run. Usual for an audit.",
+        "Visible : un IDS ou un pare-feu qui détecte les scans lèvera probablement une alerte, "
+        "une fois par passage. Habituel pour un audit."),
+    "svc.risk.thorough": (
+        "Noisy: an IPS may block this host for a while; a wide range fills the firewall's "
+        "session table. Warn the network's owner first.",
+        "Bruyant : un IPS peut bloquer cet hôte un moment ; une grande plage remplit la table de "
+        "sessions du pare-feu. Prévenez d'abord le responsable du réseau."),
+    "svc.custom": (
+        "The configuration file sets values of its own (services.profile, rate, targets): "
+        "choosing an intensity here replaces them.",
+        "Le fichier de configuration fixe ses propres valeurs (services.profile, rate, "
+        "targets) : choisir une intensité ici les remplace."),
+    "svc.before": ("Before turning it on", "Avant de l'activer"),
+    "svc.warn.ids": (
+        "Tell whoever watches this network (SOC, managed firewall): a port scan is what an "
+        "intrusion looks like at first.",
+        "Prévenez qui surveille ce réseau (SOC, pare-feu infogéré) : un scan de ports est ce à "
+        "quoi ressemble le début d'une intrusion."),
+    "svc.warn.fragile": (
+        "Old devices and industrial controllers (PLCs, building automation) can hang on many "
+        "connections: put their ranges in discovery.exclude. Printer ports are not asked for "
+        "their version, so nothing gets printed.",
+        "Les équipements anciens et les automates industriels (GTB, automates) peuvent se "
+        "bloquer sous beaucoup de connexions : mettez leurs plages dans discovery.exclude. Les "
+        "ports d'impression ne sont pas interrogés sur leur version : rien n'est imprimé."),
+    "svc.warn.where": (
+        "Only addresses inside discovery.allowed are scanned, never what discovery.exclude "
+        "lists; a run stops after services.max_duration and goes on the next time.",
+        "Seules les adresses de discovery.allowed sont scannées, jamais celles de "
+        "discovery.exclude ; un passage s'arrête après services.max_duration et reprend la "
+        "fois suivante."),
+    "svc.save": ("Save", "Enregistrer"),
+    "svc.reset": ("back to the configuration file", "revenir au fichier de configuration"),
+    "svc.bad_settings": ("These settings cannot be saved.",
+                         "Ces réglages ne peuvent pas être enregistrés."),
+    "job.services": ("{scanned} address(es) scanned, {named} service(s), {unclaimed} unclaimed, "
+                     "{remaining} left", "{scanned} adresse(s) scannée(s), {named} service(s), "
+                     "{unclaimed} non identifié(s), {remaining} restante(s)"),
+    "web.do.services": ("service scan", "scan de services"),
     "web.role.viewer": ("viewer", "lecteur"),
     "web.role.operator": ("operator", "opérateur"),
     "web.role.admin": ("admin", "admin"),

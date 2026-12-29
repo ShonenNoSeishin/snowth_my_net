@@ -387,6 +387,9 @@ class ServicesCfg:
     """
 
     enabled: bool = False
+    every: Literal["daily", "weekly"] = "daily"
+    at: str = "02:00"                   # local time, on the hour or the half hour
+    weekday: Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"] = "sun"   # for weekly
     # known: the addresses the tool already knows (devices, and nodes seen in ARP) - quiet and
     # quick; ranges: every address of `ranges` - finds hosts nothing else saw, slower, noisier
     targets: Literal["known", "ranges"] = "known"
@@ -407,6 +410,9 @@ class ServicesCfg:
             errs.append("services.forget_after must not be shorter than services.stale_after")
         if self.rate > 5000:
             errs.append("services.rate: more than 5000 probes a second floods a network")
+        if not re.fullmatch(r"([01][0-9]|2[0-3]):(00|30)", self.at):
+            errs.append(f"services.at: {self.at!r} is not a time on the hour or the half hour "
+                        "(02:00, 02:30…)")
         return errs
 
 
@@ -590,7 +596,6 @@ class ScheduleCfg:
     collect: str | None = "*/10 * * * *"
     export_push: str | None = "0 11,18 * * *"
     names: str | None = None         # ask every node its own name (needs names.probe)
-    services: str | None = "0 2 * * *"  # the service scan, when services.enabled (02:00)
     timezone: str | None = None
     health_max_age: Duration | Literal["auto"] = "auto"
 
@@ -603,7 +608,7 @@ class ScheduleCfg:
                 zoneinfo.ZoneInfo(self.timezone)
             except (zoneinfo.ZoneInfoNotFoundError, ValueError):
                 errs.append(f"schedule.timezone: unknown time zone {self.timezone!r}")
-        for name in ("collect", "export_push", "names", "services"):
+        for name in ("collect", "export_push", "names"):
             expression = getattr(self, name)
             if expression:
                 try:

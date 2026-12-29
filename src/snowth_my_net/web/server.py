@@ -15,6 +15,7 @@ Design, on purpose:
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import html
 import json
@@ -51,6 +52,7 @@ from snowth_my_net.names import (
 )
 from snowth_my_net.names import template as names_template
 from snowth_my_net.snmp import audit
+from snowth_my_net.snmp.target import split_host_port
 from snowth_my_net.state.db import StateError, open_db
 from snowth_my_net.state.repo import Repo
 from snowth_my_net.web import doctext, nodeimport, pages, portpages, snmp, topology
@@ -128,7 +130,8 @@ ACCOUNTS_PAGE = Page("/accounts", "web.accounts.tab")
 APPLICATION_MAX = 64                       # an application label, as typed on the Services page
 LOCKED_PAGES = ("/snmp", "/accounts")      # the password again before they open
 FLASH_SECONDS = 300                        # a result not shown by then is dropped
-WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", *IMPORT_POSTS)   # operator and up
+WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", "/services-run",
+               "/services-settings", *IMPORT_POSTS)                 # operator and up
 
 
 class Site:
@@ -664,7 +667,7 @@ class Site:
                     self.runs_page(t, t("web.do.busy")))
         return HTTPStatus.SEE_OTHER, "/runs", b""
 
-    def services_page(self, query: dict, t) -> bytes:
+    def services_page(self, query: dict, t, message: str = "", tone: str = "ok") -> bytes:
         view_name = (query.get("view") or [""])[0]
         view_name = view_name if view_name in pages.SERVICE_VIEWS else ""
         category = (query.get("category") or [""])[0][:32]
@@ -672,7 +675,135 @@ class Site:
             table = pages.services(self.loaded, repo, self.clock.now(), t, view_name, category,
                                    self.loaded.cfg.web.node_limit)
             subtitle = pages.summary(self.loaded, repo, self.clock.now(), t)
-        return self.table_page("/services", t("web.tab.services"), table, subtitle, "", t, 0)
+            panel = self.services_panel(repo, t, message, tone)
+        running = self.jobs.current is not None and self.jobs.current.what == "services"
+        return self.table_page("/services", t("web.tab.services"), table, subtitle, "", t, 0,
+                               before=panel, refresh=10 if running else 0)
+
+    def services_panel(self, repo: Repo, t, message: str = "", tone: str = "ok") -> str:
+        """One line of state, one button, and the settings folded away: the page stays a table.
+
+        Only an admin starts a scan or changes when it runs: it is the one thing this interface
+        does that other people on the network can notice.
+        """
+        from datetime import datetime
+
+        from snowth_my_net.services import run as services_run
+        from snowth_my_net.services import settings as service_settings
+
+        chosen = service_settings.effective(self.loaded)
+        now = datetime.now().astimezone()
+        parts = []
+        if chosen.enabled:
+            when = (t("svc.when.daily", at=chosen.at) if chosen.every == "daily" else
+                    t("svc.when.weekly", day=t("svc.day." + chosen.weekday), at=chosen.at))
+            upcoming = service_settings.next_run(chosen, now)
+            parts.append(f'{t("svc.state.on")} {when} · '
+                         f'{t("svc.intensity." + chosen.intensity)}')
+            if upcoming is not None:
+                parts.append(t("svc.state.next", when=upcoming.strftime("%Y-%m-%d %H:%M")))
+        else:
+            parts.append(t("svc.state.off"))
+        last = repo.conn.execute("SELECT * FROM runs WHERE command = 'services' "
+                                 "ORDER BY id DESC LIMIT 1").fetchone()
+        if last is not None:
+            stats = json.loads(last["stats"] or "{}")
+            parts.append(t("svc.state.last", when=local_time(last["started_at"]),
+                           status=t("web.do." + (last["status"] or "running_now"),
+                                    default=last["status"] or ""),
+                           scanned=stats.get("scanned", "?"), named=stats.get("services", "?")))
+        current = self.jobs.current
+        running = current is not None and current.what == "services"
+        if running:
+            parts.append(t("svc.state.running", seconds=current.seconds(self.clock.now())))
+        state = f'<p class="svc-state">{esc(" · ".join(parts))}</p>'
+        notice = (f'<p class="state notice {esc(tone)}" role="status">{esc(message)}</p>'
+                  if message else "")
+        if not self.administrable:
+            return f'<section class="svc-panel">{state}{notice}</section>'
+        disabled = " disabled" if current is not None else ""
+        launch = (f'<form class="inline" method="post" action="/services-run">'
+                  f'<button type="submit" class="primary"{disabled}>'
+                  f'{esc(t("svc.run_now"))}</button></form>')
+        view = build_view(self.loaded, repo, self.clock.now())
+        known = sorted({*(n.current_ip.ip for n in view.nodes if n.current_ip),
+                        *(split_host_port(d["mgmt_address"])[0] for d in repo.devices())})
+        known_count = len(services_run.targets(service_settings.apply(
+            self.loaded, dataclasses.replace(chosen, targets="known")), known))
+        nets = self.loaded.cfg.services.ranges or [
+            n for n in self.loaded.cfg.discovery.allowed if n]
+        ranges_count = min(services_run.MAX_TARGETS,
+                           sum(max(n.num_addresses - 2, 1) for n in nets))
+        cards = []
+        for name, preset in service_settings.INTENSITIES.items():
+            guess = service_settings.estimate(
+                dataclasses.replace(chosen, targets=preset.targets, profile=preset.profile,
+                                    rate=preset.rate), known_count, ranges_count)
+            checked = " checked" if chosen.intensity == name else ""
+            said = (t("svc.guess", addresses=guess.addresses,
+                      connections=f"{guess.connections:,}".replace(",", " "),
+                      minutes=guess.minutes) if guess.addresses else t("svc.guess_none"))
+            cards.append(
+                f'<label class="card"><input type="radio" name="intensity" value="{name}"'
+                f'{checked}><span class="title">{esc(t("svc.intensity." + name))}</span>'
+                f'<span class="what">{esc(t("svc.does." + name))}</span>'
+                f'<span class="guess">{esc(said)}</span>'
+                f'<span class="risk">{esc(t("svc.risk." + name))}</span></label>')
+        if chosen.intensity == "custom":
+            cards.append(f'<p class="note">{esc(t("svc.custom"))}</p>')
+        every = "".join(f'<option value="{v}"{" selected" if chosen.every == v else ""}>'
+                        f'{esc(t("svc.every." + v))}</option>' for v in service_settings.EVERY)
+        days = "".join(f'<option value="{d}"{" selected" if chosen.weekday == d else ""}>'
+                       f'{esc(t("svc.day." + d))}</option>' for d in service_settings.WEEKDAYS)
+        times = "".join(f'<option{" selected" if chosen.at == f"{h:02d}:{m:02d}" else ""}>'
+                        f"{h:02d}:{m:02d}</option>" for h in range(24) for m in (0, 30))
+        reset = (f'<button type="submit" name="reset" value="1" class="link">'
+                 f'{esc(t("svc.reset"))}</button>' if chosen.source == "interface" else "")
+        settings_form = (
+            f'<details class="svc-settings"><summary>{esc(t("svc.settings"))}</summary>'
+            f'<form method="post" action="/services-settings">'
+            f'<div class="when"><label for="svc-every">{esc(t("svc.when"))}</label>'
+            f'<select id="svc-every" name="every">{every}</select>'
+            f'<select name="weekday" aria-label="{esc(t("svc.weekday"))}" data-weekly>{days}'
+            f'</select><label for="svc-at">{esc(t("svc.at"))}</label>'
+            f'<select id="svc-at" name="at">{times}</select></div>'
+            f'<fieldset class="cards"><legend>{esc(t("svc.intensity"))}</legend>'
+            f'{"".join(cards)}</fieldset>'
+            f'<div class="svc-warning"><p>{esc(t("svc.before"))}</p><ul>'
+            + "".join(f"<li>{esc(t('svc.warn.' + k))}</li>" for k in ("ids", "fragile", "where"))
+            + f'</ul></div><p><button type="submit" class="primary">{esc(t("svc.save"))}</button>'
+            f" {reset}</p></form></details>")
+        return (f'<section class="svc-panel"><div class="svc-head">{state}{launch}</div>'
+                f"{notice}{settings_form}</section>")
+
+    def services_post(self, path: str, form: dict, user: str, t) -> tuple[int, str, bytes]:
+        """POST /services-run and /services-settings: an admin's, never anyone else's."""
+        from snowth_my_net.services import settings as service_settings
+
+        html_type = "text/html; charset=utf-8"
+        if not self.administrable:
+            return HTTPStatus.FORBIDDEN, "text/plain; charset=utf-8", b"admin only\n"
+        if path == "/services-run":
+            if self.jobs.start("services", user, extra=("--force",)) is None:
+                return (HTTPStatus.CONFLICT, html_type,
+                        self.services_page({}, t, t("web.do.busy"), "failed"))
+            log.info("service scan started from the web interface by %s", user or "?")
+            return HTTPStatus.SEE_OTHER, "/services", b""
+        if (form.get("reset") or [""])[0]:
+            service_settings.forget(self.loaded)
+            log.info("service scan settings back to the configuration, by %s", user or "?")
+            return HTTPStatus.SEE_OTHER, "/services", b""
+        values = {key: (form.get(key) or [""])[0] for key in
+                  ("every", "at", "weekday", "intensity")}
+        try:
+            with self.writing:
+                chosen = service_settings.save(self.loaded, **values)
+        except ValueError:
+            return (HTTPStatus.BAD_REQUEST, html_type,
+                    self.services_page({}, t, t("svc.bad_settings"), "failed"))
+        log.info("service scan settings by %s: %s at %s (%s), %s", user or "?", chosen.every,
+                 chosen.at, chosen.weekday, chosen.intensity)
+        return HTTPStatus.SEE_OTHER, "/services", b""
 
     def runs_page(self, t=None, message: str = "") -> bytes:
         t = t or self.t
@@ -1800,7 +1931,7 @@ class Handler(BaseHTTPRequestHandler):
         site.serving(site.sessions.user_of(token) if site.guarded else None)
         if parsed.path not in ("/login", "/logout", "/password", "/name", "/action",
                                "/snmp", "/confirm", "/accounts", "/scan", "/service-label",
-                               *IMPORT_POSTS):
+                               "/services-run", "/services-settings", *IMPORT_POSTS):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if parsed.path in ("/snmp", "/confirm", "/accounts"):
@@ -1843,6 +1974,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/scan":
             status, where, body = site.start_scan(form, site.sessions.user_of(token) or "", lang)
+            self.finish_response(status, where, body)
+            return
+        if parsed.path in ("/services-run", "/services-settings"):
+            status, where, body = site.services_post(parsed.path, form,
+                                                     site.sessions.user_of(token) or "", lang)
             self.finish_response(status, where, body)
             return
         if parsed.path == "/service-label":

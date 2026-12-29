@@ -209,14 +209,19 @@ def test_cron_lines_without_quiet_or_schedules(tmp_path):
     loaded = LoadedConfig(parse_config_text("schedule: {collect: null, export_push: null}"),
                           Paths(tmp_path / "c.yml", tmp_path, tmp_path, tmp_path))
     loaded.reports = [LoadedReport(ReportCfg("r", dataset="devices"), "f")]
-    assert planning.cron_lines(loaded, "/bin/snowth", quiet=False) == []
+    # only the half-hourly question of the service scan, which exits at once when not due
+    assert [line.command[-3:] for line in planning.cron_lines(loaded, "/bin/snowth",
+                                                             quiet=False)] == [
+        ["services", "scan", "--scheduled"]]
     assert planning.max_collect_age(loaded) == (86400, "no schedule.collect: default 24h")
     loaded.cfg.schedule.collect = "0 0 29 2 *"          # fires once in 14 days at most
     assert planning.max_collect_age(loaded)[0] == 14 * 86400 * 2
     loaded.cfg.schedule.health_max_age = 600
     assert planning.max_collect_age(loaded) == (600, "schedule.health_max_age")
     loaded.cfg.schedule.export_push = "@daily"
-    line = planning.cron_lines(loaded, "/bin/snowth", config_path="/etc/c.yml", quiet=False)[-1]
+    line = next(line for line in planning.cron_lines(loaded, "/bin/snowth",
+                                                     config_path="/etc/c.yml", quiet=False)
+                if "run" in line.command)
     assert line.command == ["/bin/snowth", "--config", "/etc/c.yml", "run", "--no-collect",
                             "--no-push"]
     assert Path(line.command[0]).name == "snowth"

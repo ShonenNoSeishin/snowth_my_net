@@ -207,12 +207,15 @@ Quels services tournent sur les hôtes : un scan de ports TCP (nmap, sans privil
 règles de l'outil nomment chaque port ouvert — SSH, une page Grafana, une imprimante, une base
 de données — avec le degré de certitude. Désactivé par défaut : il ouvre des connexions vers de
 nombreux ports de chaque hôte, ce qu'un IDS lit comme une reconnaissance. Seul ce que
-`discovery` peut interroger est scanné, à débit plafonné, la nuit (`schedule.services`), un peu
-à la fois.
+`discovery` peut interroger est scanné, à débit plafonné, la nuit (`services.every`, `services.at`), un peu
+à la fois. Un admin peut changer quand il tourne et à quelle intensité depuis la page Services ; ce choix est gardé dans le répertoire d'état et l'emporte sur ce fichier jusqu'à *revenir au fichier de configuration*.
 
 | Clé | Défaut | Description |
 |---|---|---|
 | `services.enabled` | `false` | Planifie le scan, remplit la page Services, ajoute `services.csv` aux exports. |
+| `services.every` | `daily` | `daily` ou `weekly` ; le planificateur se demande toutes les demi-heures si l'heure est venue. Un passage manqué de plus de deux heures (machine éteinte) attend le suivant plutôt que de scanner en heures de bureau. |
+| `services.at` | `02:00` | Heure locale, à l'heure pile ou à la demie. |
+| `services.weekday` | `sun` | Pour `weekly` : `mon` … `sun`. |
 | `services.targets` | `known` | `known` : les adresses que l'outil connaît déjà (équipements interrogés, nœuds vus en ARP) — discret et rapide. `ranges` : chaque adresse de `services.ranges` — trouve des hôtes que rien d'autre n'a vus, plus lent et plus bruyant. |
 | `services.ranges` | `[]` | Pour `targets: ranges` ; vide : `discovery.allowed`. Un /16 au plus par passage. |
 | `services.profile` | `common` | `quick` (100 ports), `common` (1000 ports, versions), `all` (65535 ports, versions). |
@@ -290,7 +293,6 @@ l'hôte, le planificateur du conteneur au démarrage.
 |---|---|---|
 | `schedule.collect` | `*/10 * * * *` | Fréquent : les pare-feu font expirer les entrées ARP en quelques minutes, et l'état accumule les observations entre deux exports. `null` le désactive. |
 | `schedule.export_push` | `0 11,18 * * *` | `run --no-collect` (export, puis push s'il existe des cibles). |
-| `schedule.services` | `0 2 * * *` | `services scan`, quand `services.enabled`. |
 | `schedule.names` | aucune | `names ask` : demander son nom à chaque nœud, réponses mises en cache. Demande `names.probe` ; sans lui rien n'est planifié et `check` le dit. |
 | `schedule.timezone` | fuseau du processus | Sert uniquement à interpréter la planification (`CRON_TZ`) ; toutes les sorties sont en UTC. |
 | `schedule.health_max_age` | `auto` | Âge admis de la dernière collecte réussie pour `health` ; `auto` = deux fois le plus long intervalle de `schedule.collect`. |
