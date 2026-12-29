@@ -37,6 +37,9 @@
       if (error) { error.hidden = true; }
     }, { once: true });
   });
+  // The portable edition: the mission is open, go to it.
+  var go = document.querySelector("a[data-go]");
+  if (go) { window.location.assign(go.href); }
   var form = document.querySelector("form.setup");
   if (form) {
     form.addEventListener("submit", function () {

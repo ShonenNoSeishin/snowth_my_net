@@ -81,6 +81,7 @@ class Plan:
     tls_hosts: list[str] = field(default_factory=lambda: ["localhost", "127.0.0.1"])
     timezone: str = "UTC"
     services: bool = False                    # the nightly service scan (off unless ticked)
+    mission: str = ""                         # portable: what the mission is called
     uid: int = 10001
     gid: int = 10001
 
@@ -231,7 +232,8 @@ def read_form(form: dict, t, defaults: dict | None = None) -> tuple[Plan | None,
     if not credentials and not any(k.startswith("cred") for k in errors):
         errors["cred0_name"] = t("setup.err.one_credential")
 
-    admin = _one(form, "admin")
+    portable = mode == "portable"             # one reader, on this machine: no account to name
+    admin = "audit" if portable else _one(form, "admin")
     if not ACCOUNT.fullmatch(admin):
         errors["admin"] = t("setup.err.account")
     password = (form.get("admin_password") or [""])[0]
@@ -281,7 +283,7 @@ def read_form(form: dict, t, defaults: dict | None = None) -> tuple[Plan | None,
         return None, errors
     plan = Plan(mode, language, seeds, allowed, exclude, credentials, admin, password,
                 minutes, hours, https_port, http_port, bind, list(dict.fromkeys(tls_hosts)),
-                timezone, _one(form, "services") == "on",
+                timezone, _one(form, "services") == "on", _one(form, "mission"),
                 int(defaults.get("uid", 10001)), int(defaults.get("gid", 10001)))
     try:
         plan.config_text()

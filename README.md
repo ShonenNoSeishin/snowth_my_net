@@ -47,6 +47,12 @@ waits until it answers and prints its address. Over SSH it tells you the tunnel 
 the form only listens on the server's loopback. Run it again to change the settings: the
 previous ones are moved into `backup-<time>/`. Details: [docs/en/deployment.md](docs/en/deployment.md#in-one-command).
 
+### On a laptop, for an audit (Windows or Linux, no Docker)
+
+Copy the folder, then double-click `snowth-portable.cmd` (Windows) or run `./snowth-portable.sh`
+(Linux). Each audit is one encrypted file; *Finish the audit* exports everything, then erases it:
+[docs/en/portable.md](docs/en/portable.md).
+
 ### With pipx (host cron or systemd)
 
 ```bash

@@ -22,12 +22,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from snowth_my_net.export.atomic import fresh_temp
-
-try:
-    import fcntl
-except ImportError:          # not a POSIX system: one process only
-    fcntl = None
+from snowth_my_net import filelock
+from snowth_my_net.export.atomic import fresh_temp, replace
 
 log = logging.getLogger(__name__)
 
@@ -312,17 +308,17 @@ class Sessions:
                 self._depth -= 1
                 if handle is not None:
                     with contextlib.suppress(OSError):
-                        fcntl.flock(handle, fcntl.LOCK_UN)
+                        filelock.unlock(handle.fileno())
                     handle.close()
 
     def _lock_file(self):
-        if self.path is None or fcntl is None:
+        if self.path is None:
             return None
         try:
             fd = os.open(self.path.with_name(self.path.name + ".lock"),
                          os.O_WRONLY | os.O_CREAT, 0o600)
             handle = os.fdopen(fd, "w")
-            fcntl.flock(handle, fcntl.LOCK_EX)
+            filelock.lock(handle.fileno())
             return handle
         except OSError as exc:
             log.debug("sessions lock unavailable (%s): this process works alone", exc)
@@ -373,7 +369,7 @@ class Sessions:
             fd, tmp = fresh_temp(self.path, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(payload)
-            os.replace(tmp, self.path)
+            replace(tmp, self.path)
             self._stamp = self._stat()
         except OSError as exc:
             # A file that no longer matches memory could bring a closed session back after a

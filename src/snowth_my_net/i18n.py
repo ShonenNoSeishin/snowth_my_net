@@ -1046,6 +1046,178 @@ WEB = {
     "cap.docsis": ("cable modem", "modem câble"),
     "cap.other": ("other", "autre"),
     "cap.none": ("none", "aucune"),
+    "portable.title": (
+        "snowth_my_net portable",
+        "snowth_my_net portable"),
+    "portable.home": (
+        "One mission, one encrypted file. Its password is asked here and nowhere kept: "
+        "lost, the mission is lost.",
+        "Une mission, un fichier chiffré. Son mot de passe est demandé ici et n'est gardé "
+        "nulle part : perdu, la mission est perdue."),
+    "portable.none": (
+        "No mission yet.",
+        "Aucune mission pour l'instant."),
+    "portable.new": (
+        "New mission",
+        "Nouvelle mission"),
+    "portable.open": (
+        "Open",
+        "Ouvrir"),
+    "portable.quit": (
+        "Quit",
+        "Quitter"),
+    "portable.bye": (
+        "snowth_my_net is closed. You can close this page.",
+        "snowth_my_net est fermé. Vous pouvez fermer cette page."),
+    "portable.is_open": (
+        "The mission {name} is open.",
+        "La mission {name} est ouverte."),
+    "portable.go": (
+        "Go to the interface",
+        "Aller à l'interface"),
+    "portable.unknown": (
+        "No such mission.",
+        "Cette mission n'existe pas."),
+    "portable.wrong": ("Wrong password, or a damaged file.",
+                       "Mot de passe incorrect, ou fichier abîmé."),
+    "portable.not_opened": (
+        "Not opened: {reason}",
+        "Non ouverte : {reason}"),
+    "portable.failed": (
+        "That failed: {reason}",
+        "Échec : {reason}"),
+    "portable.delete": (
+        "Delete",
+        "Supprimer"),
+    "portable.delete_type": (
+        "Type the name of the mission to erase it, unexported:",
+        "Tapez le nom de la mission pour l'effacer sans l'exporter :"),
+    "portable.delete_do": (
+        "Erase",
+        "Effacer"),
+    "portable.delete_mismatch": (
+        "The name typed is not the mission's: nothing was erased.",
+        "Le nom tapé n'est pas celui de la mission : rien n'a été effacé."),
+    "portable.deleted": (
+        "The mission {name} is erased.",
+        "La mission {name} est effacée."),
+    "portable.mission": (
+        "Mission",
+        "Mission"),
+    "portable.name": (
+        "Name",
+        "Nom"),
+    "portable.name_help": (
+        "It names the encrypted file, so anyone holding the computer can read it: prefer a "
+        "code to a client's name.",
+        "Il nomme le fichier chiffré : qui tient l'ordinateur peut le lire. Préférez un "
+        "code au nom d'un client."),
+    "portable.bad_name": (
+        "Letters, digits, spaces, . _ - (48 at most), starting and ending with a letter or "
+        "a digit.",
+        "Lettres, chiffres, espaces, . _ - (48 au plus), avec une lettre ou un chiffre au "
+        "début et à la fin."),
+    "portable.exists": (
+        "A mission has this name already.",
+        "Une mission porte déjà ce nom."),
+    "portable.password_help": (
+        "At least 12 characters. It encrypts the mission; nobody can recover it.",
+        "Au moins 12 caractères. Il chiffre la mission ; personne ne peut le retrouver."),
+    "portable.intro": (
+        "Fill this in and the first collect starts. Everything is kept in one encrypted "
+        "file on this computer.",
+        "Remplissez ce formulaire et la première collecte démarre. Tout est gardé dans un "
+        "seul fichier chiffré sur cet ordinateur."),
+    "portable.credentials_help": (
+        "Tried in this order on each device; the first that answers is remembered. They are"
+        " kept in the encrypted file only, never written in clear.",
+        "Essayés dans cet ordre sur chaque équipement ; le premier qui répond est retenu. "
+        "Ils ne sont gardés que dans le fichier chiffré, jamais écrits en clair."),
+    "portable.create": (
+        "Create and start",
+        "Créer et démarrer"),
+    "mission.tab": (
+        "Mission",
+        "Mission"),
+    "mission.title": (
+        "Mission {name}",
+        "Mission {name}"),
+    "mission.keep": (
+        "Pause",
+        "Mettre en pause"),
+    "mission.keep_help": (
+        "Saved in the encrypted file at {when}, and again within a minute of every change. "
+        "Close it to come back later with the password.",
+        "Enregistrée dans le fichier chiffré le {when}, puis de nouveau dans la minute "
+        "après chaque changement. Fermez-la pour y revenir plus tard avec le mot de passe."),
+    "mission.shield_ram": (
+        "While it is open, its data is in memory only, not on the disk.",
+        "Tant qu'elle est ouverte, ses données sont en mémoire seulement, pas sur le "
+        "disque."),
+    "mission.shield_efs": (
+        "While it is open, its data is in a folder Windows encrypts for your account, "
+        "erased when you close.",
+        "Tant qu'elle est ouverte, ses données sont dans un dossier que Windows chiffre "
+        "pour votre compte, effacé à la fermeture."),
+    "mission.shield_disk": (
+        "While it is open, its data (not the SNMP credentials typed in the form) is in "
+        "clear in a temporary folder, erased when you close. Encrypt this computer's disk "
+        "(BitLocker) to protect it meanwhile.",
+        "Tant qu'elle est ouverte, ses données (pas les identifiants SNMP saisis dans le "
+        "formulaire) sont en clair dans un dossier temporaire, effacé à la fermeture. "
+        "Chiffrez le disque de cet ordinateur (BitLocker) pour les protéger entre-temps."),
+    "mission.export_do": (
+        "Export a zip",
+        "Exporter un zip"),
+    "mission.save_do": (
+        "Save now",
+        "Enregistrer maintenant"),
+    "mission.close_do": (
+        "Save and close",
+        "Enregistrer et fermer"),
+    "mission.finish": (
+        "Finish the audit",
+        "Terminer l'audit"),
+    "mission.finish_help": (
+        "Exports everything into one zip in the exports folder, reads it back, then erases "
+        "the mission: its data, its credentials, its encrypted file. There is no way back. "
+        "The zip is not encrypted: it is yours to hand over.",
+        "Exporte tout dans un zip du dossier exports, le relit, puis efface la mission : "
+        "ses données, ses identifiants, son fichier chiffré. C'est sans retour. Le zip "
+        "n'est pas chiffré : c'est ce que vous remettez."),
+    "mission.password": (
+        "Mission password",
+        "Mot de passe de la mission"),
+    "mission.finish_do": (
+        "Export, then erase everything",
+        "Exporter, puis tout effacer"),
+    "mission.saved": (
+        "Saved.",
+        "Enregistrée."),
+    "mission.exported": (
+        "Exported: {path}",
+        "Exporté : {path}"),
+    "mission.closed": (
+        "The mission is saved, encrypted, and closed.",
+        "La mission est enregistrée, chiffrée et fermée."),
+    "mission.finished": (
+        "The audit is finished: exported, and erased from this computer.",
+        "L'audit est terminé : exporté, puis effacé de cet ordinateur."),
+    "mission.left": (
+        "Closed, but something could not be erased: {path}",
+        "Fermée, mais quelque chose n'a pas pu être effacé : {path}"),
+    "mission.zip": (
+        "The zip to hand over:",
+        "Le zip à remettre :"),
+    "mission.home": (
+        "Back to the missions",
+        "Retour aux missions"),
+    "mission.wrong": (
+        "Wrong password: nothing was erased.",
+        "Mot de passe incorrect : rien n'a été effacé."),
+    "mission.failed": (
+        "That failed, nothing was erased: {reason}",
+        "Échec, rien n'a été effacé : {reason}"),
     "web.role.viewer": ("viewer", "lecteur"),
     "web.role.operator": ("operator", "opérateur"),
     "web.role.admin": ("admin", "admin"),

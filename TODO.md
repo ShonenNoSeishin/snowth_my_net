@@ -109,9 +109,9 @@ before anything is replaced, the previous version kept for a rollback.
 
 1. Done: `install.sh` + `snowth_my_net setup` (server edition). The admin password is chosen in
    the form, so the one-time password no longer reaches `docker compose logs` on that path.
-2. Portable edition: `install.ps1` / `install-portable.sh` (uv pinned and checked), one process
-   (web + scheduler thread), loopback only, encrypted vault (AES-GCM, scrypt key), "finish the
-   audit". Windows port: `lock.py` (msvcrt), `fresh_temp` modes, `os.getuid`.
+2. Done (to be tried on a real Windows; only run under Wine so far): `snowth-portable.cmd` /
+   `.sh`, missions as AES-256-GCM files, working folder in memory (Linux) or EFS (Windows),
+   "finish the audit". `uv.lock` pins every library by hash; the Docker image does not use it yet.
 3. Signed releases: a GitHub Actions workflow building the archive, SHA256SUMS and an Ed25519
    signature; `snowth_my_net update` and an admin button that verify with the embedded public
    key; a Windows test job. Needs from the owner: a signing key in the repository secrets.

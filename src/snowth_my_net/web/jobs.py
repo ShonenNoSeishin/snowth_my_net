@@ -18,6 +18,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from snowth_my_net import proctree
 from snowth_my_net.i18n import Translator
 from snowth_my_net.logs import get_logger
 
@@ -76,6 +77,7 @@ class Runner:
     timeout: float
     current: Job | None = None
     last: Job | None = None
+    process: subprocess.Popen | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def start(self, what: str, by: str = "", clock=time.time,
@@ -110,8 +112,7 @@ class Runner:
     def _run(self, job: Job, clock) -> None:
         argv = self.argv(job.what, job.extra)
         try:
-            done = subprocess.run(argv, capture_output=True, text=True,        # noqa: S603
-                                  timeout=self.timeout + GRACE, check=False)
+            done = self._command(argv)
             job.exit_code = done.returncode           # known before anything reads its output
             job.said, job.outcome = phrase(job.what, done), outcome(job.what, done)
             job.summary = (Translator("en")(job.said[0], **job.said[1]) if job.said
@@ -127,6 +128,32 @@ class Runner:
             with self._lock:
                 self.current, self.last = None, job
             log.info("%s from the web interface: %s (%s)", job.what, job.status, job.summary)
+
+
+    def _command(self, argv: list[str]) -> subprocess.CompletedProcess:
+        """Run it in a group of its own, so that ``stop`` ends it with what it started."""
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL,             # noqa: S603
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   encoding="utf-8", errors="replace", start_new_session=True)
+        self.process = process
+        try:
+            stdout, stderr = process.communicate(timeout=self.timeout + GRACE)
+        except subprocess.TimeoutExpired:
+            proctree.stop(process)
+            process.communicate()
+            raise
+        finally:
+            self.process = None
+        return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+    def stop(self) -> None:
+        """End the job that is running, if any, and wait until it is recorded as ended."""
+        process = self.process
+        if process is not None:
+            proctree.stop(process)
+        deadline = time.monotonic() + 10
+        while self.current is not None and time.monotonic() < deadline:
+            time.sleep(0.05)
 
 
 def _report(done: subprocess.CompletedProcess) -> dict | None:

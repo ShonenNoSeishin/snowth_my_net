@@ -77,6 +77,7 @@ class Wizard:
     def page(self, t, title: str, body: str) -> bytes:
         langs = "".join(f'<a class="lang{" on" if code == t.lang else ""}" href="/?lang={code}">'
                         f"{code.upper()}</a>" for code in ("fr", "en"))
+        footer = t("portable.title" if self.mode == "portable" else "setup.footer")
         return f"""<!doctype html>
 <html lang="{t.lang}">
 <head>
@@ -94,13 +95,14 @@ class Wizard:
   <h1>{esc(title)}</h1>
   {body}
 </main>
-<footer>{esc(t("setup.footer"))} · snowth_my_net {esc(__version__)}</footer>
+<footer>{esc(footer)} · {esc(__version__)}</footer>
 <script src="/static/setup.js"></script>
 </body>
 </html>
 """.encode()
 
-    def form_page(self, t, form: dict | None = None, errors: dict | None = None) -> bytes:
+    def form_page(self, t, form: dict | None = None, errors: dict | None = None,
+                  action: str = "/") -> bytes:
         form = form or {}
         errors = errors or {}
         d = self.defaults
@@ -149,7 +151,7 @@ class Wizard:
         elif errors:
             top = (f'<p class="state notice failed" role="alert">'
                    f'{esc(t("setup.fix", count=len(errors)))}</p>')
-        previous = writer.existing(self.root)
+        previous = [] if self.mode == "portable" else writer.existing(self.root)
         if previous:
             top += (f'<p class="banner">{esc(t("setup.existing", items=", ".join(previous)))}'
                     "</p>")
@@ -191,39 +193,34 @@ class Wizard:
                          f'{"".join(rows)}</fieldset>')
 
         minutes = [(str(m), t("setup.every", minutes=m)) for m in planning.COLLECT_MINUTES]
-        body = f"""
-<p class="intro">{esc(t("setup.intro"))}</p>
-{top}
-<form class="setup" method="post" action="/" novalidate>
-<input type="hidden" name="token" value="{esc(self.token)}">
-<input type="hidden" name="mode" value="{esc(self.mode)}">
-<fieldset><legend>{esc(t("setup.network"))}</legend>
-{text_field("allowed", "setup.allowed", "setup.allowed_help", textarea=True)}
-{text_field("seeds", "setup.seeds", "setup.seeds_help", textarea=True)}
-{text_field("exclude", "setup.exclude", "setup.exclude_help", textarea=True)}
-</fieldset>
-<fieldset><legend>{esc(t("setup.credentials"))}</legend>
-<p class="note">{esc(t("setup.credentials_help"))}</p>
-{"".join(creds)}
-<button type="button" class="add-cred" hidden>{esc(t("setup.cred.add"))}</button>
-</fieldset>
-<fieldset><legend>{esc(t("setup.account"))}</legend>
-{text_field("admin", "setup.admin", "setup.admin_help", "admin",
-            extra=' autocomplete="username" maxlength="64"')}
-{text_field("admin_password", "setup.password", "setup.password_help",
+        portable = self.mode == "portable"
+        passwords = f"""{text_field("admin_password", "setup.password", "setup.password_help"
+                         if not portable else "portable.password_help",
             kind="password", extra=' autocomplete="new-password"')}
 {text_field("admin_password2", "setup.password2", "setup.password2_help",
-            kind="password", extra=' autocomplete="new-password"')}
-</fieldset>
-<fieldset><legend>{esc(t("setup.schedule"))}</legend>
-{select("collect_minutes", "setup.collect", minutes, "10", "setup.collect_help")}
+            kind="password", extra=' autocomplete="new-password"')}"""
+        services = select("services", "setup.services", [("off", t("setup.services_off")),
+                                                         ("on", t("setup.services_on"))], "off",
+                          "setup.services_help")
+        collect = select("collect_minutes", "setup.collect", minutes, "10", "setup.collect_help")
+        first = account = access = ""
+        if portable:
+            first = f"""<fieldset><legend>{esc(t("portable.mission"))}</legend>
+{text_field("mission", "portable.name", "portable.name_help", extra=' maxlength="48"')}
+{passwords}
+</fieldset>"""
+            schedule = collect
+        else:
+            account = f"""<fieldset><legend>{esc(t("setup.account"))}</legend>
+{text_field("admin", "setup.admin", "setup.admin_help", "admin",
+            extra=' autocomplete="username" maxlength="64"')}
+{passwords}
+</fieldset>"""
+            schedule = f"""{collect}
 {text_field("export_hours", "setup.export", "setup.export_help", "11,18")}
 {text_field("timezone", "setup.timezone", "setup.timezone_help", d.get("timezone", "UTC"))}
-{select("services", "setup.services", [("off", t("setup.services_off")),
-                                        ("on", t("setup.services_on"))], "off",
-        "setup.services_help")}
-</fieldset>
-<fieldset><legend>{esc(t("setup.access"))}</legend>
+{services}"""
+            access = f"""<fieldset><legend>{esc(t("setup.access"))}</legend>
 {text_field("https_port", "setup.https_port", "setup.https_port_help", "8443",
             extra=' inputmode="numeric"')}
 {text_field("http_port", "setup.http_port", "setup.http_port_help", "8080",
@@ -232,12 +229,35 @@ class Wizard:
                                 ("127.0.0.1", t("setup.bind_local"))], EVERYWHERE)}
 {text_field("tls_hosts", "setup.tls_hosts", "setup.tls_hosts_help",
             ", ".join(d.get("hostnames") or ["localhost", "127.0.0.1"]))}
+</fieldset>"""
+        body = f"""
+<p class="intro">{esc(t("portable.intro" if portable else "setup.intro"))}</p>
+{top}
+<form class="setup" method="post" action="{esc(action)}" novalidate>
+<input type="hidden" name="token" value="{esc(self.token)}">
+<input type="hidden" name="mode" value="{esc(self.mode)}">
+{first}
+<fieldset><legend>{esc(t("setup.network"))}</legend>
+{text_field("allowed", "setup.allowed", "setup.allowed_help", textarea=True)}
+{text_field("seeds", "setup.seeds", "setup.seeds_help", textarea=True)}
+{text_field("exclude", "setup.exclude", "setup.exclude_help", textarea=True)}
 </fieldset>
+<fieldset><legend>{esc(t("setup.credentials"))}</legend>
+<p class="note">{esc(t("portable.credentials_help" if portable else "setup.credentials_help"))}</p>
+{"".join(creds)}
+<button type="button" class="add-cred" hidden>{esc(t("setup.cred.add"))}</button>
+</fieldset>
+{account}
+<fieldset><legend>{esc(t("setup.schedule"))}</legend>
+{schedule}
+</fieldset>
+{access}
 <input type="hidden" name="language" value="{esc(t.lang)}">
-<p><button type="submit" class="primary">{esc(t("setup.submit"))}</button></p>
+<p><button type="submit" class="primary">{esc(t("portable.create" if portable
+                                                             else "setup.submit"))}</button></p>
 </form>
 """
-        return self.page(t, t("setup.title"), body)
+        return self.page(t, t("portable.new" if portable else "setup.title"), body)
 
     def done_page(self, t, written: list[str]) -> bytes:
         items = "".join(f"<li><code>{esc(path)}</code></li>" for path in written)
@@ -340,7 +360,8 @@ class Handler(BaseHTTPRequestHandler):
         if origin is not None and not Wizard.loopback_host(urlparse(origin).netloc):
             self.answer(HTTPStatus.FORBIDDEN, b"cross-origin\n", "text/plain")
             return
-        if not self.wizard.knows(self.headers.get("Cookie")) or urlparse(self.path).path != "/":
+        if not self.wizard.knows(self.headers.get("Cookie")) or (
+                urlparse(self.path).path not in self.posts):
             self.answer(HTTPStatus.FORBIDDEN,
                         self.wizard.page(t, t("setup.title"),
                                          f'<p>{esc(t("setup.forbidden"))}</p>'))
@@ -351,7 +372,12 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(HTTPStatus.BAD_REQUEST, b"bad request\n", "text/plain")
             return
         body = self.rfile.read(int(raw)).decode("utf-8", errors="replace")
-        status, page = self.wizard.submit(parse_qs(body, keep_blank_values=True), t)
+        self.dispatch(parse_qs(body, keep_blank_values=True), t)
+
+    posts = ("/",)                          # the forms this server takes
+
+    def dispatch(self, form: dict, t) -> None:
+        status, page = self.wizard.submit(form, t)
         self.answer(status, page)
 
     def answer(self, status: int, body: bytes, kind: str = "text/html; charset=utf-8",
@@ -378,9 +404,10 @@ class Handler(BaseHTTPRequestHandler):
 
 class WizardServer(ThreadingHTTPServer):
     daemon_threads = True
+    handler = Handler
 
     def __init__(self, address: tuple[str, int], wizard: Wizard) -> None:
-        super().__init__(address, Handler)
+        super().__init__(address, self.handler)
         self.wizard = wizard
 
 

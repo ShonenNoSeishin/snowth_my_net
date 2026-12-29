@@ -22,12 +22,8 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
-from snowth_my_net.export.atomic import fresh_temp
-
-try:
-    import fcntl
-except ImportError:                              # not on Windows: one process only there
-    fcntl = None
+from snowth_my_net import filelock
+from snowth_my_net.export.atomic import fresh_temp, replace
 
 STORE_NAME = "web_accounts.json"
 FORMAT = 1
@@ -82,17 +78,16 @@ class Store:
                     self._depth -= 1
                 return
             handle = None
-            if fcntl is not None:
-                try:
-                    self.path.parent.mkdir(parents=True, exist_ok=True)
-                    fd = os.open(self.path.with_name(self.path.name + ".lock"),
-                                 os.O_WRONLY | os.O_CREAT, 0o600)
-                    handle = os.fdopen(fd, "w")
-                    fcntl.flock(handle, fcntl.LOCK_EX)
-                except OSError:
-                    if handle is not None:
-                        handle.close()
-                    handle = None                # a read-only directory: nothing is written
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(self.path.with_name(self.path.name + ".lock"),
+                             os.O_WRONLY | os.O_CREAT, 0o600)
+                handle = os.fdopen(fd, "w")
+                filelock.lock(handle.fileno())
+            except OSError:
+                if handle is not None:
+                    handle.close()
+                handle = None                    # a read-only directory: nothing is written
             self._depth += 1
             try:
                 yield
@@ -100,7 +95,7 @@ class Store:
                 self._depth -= 1
                 if handle is not None:
                     with contextlib.suppress(OSError):
-                        fcntl.flock(handle, fcntl.LOCK_UN)
+                        filelock.unlock(handle.fileno())
                     handle.close()
 
     def read(self) -> dict[str, Account]:
@@ -180,7 +175,7 @@ class Store:
                 out.write(text)
                 out.flush()
                 os.fsync(out.fileno())
-            os.replace(temp, self.path)          # never a half-written password file
+            replace(temp, self.path)          # never a half-written password file
         except BaseException:
             temp.unlink(missing_ok=True)
             raise

@@ -21,7 +21,7 @@ import stat
 import time
 from pathlib import Path
 
-from snowth_my_net.export.atomic import fresh_temp
+from snowth_my_net.export.atomic import fresh_temp, replace
 from snowth_my_net.setup.plan import Plan
 from snowth_my_net.web.accounts import STORE_NAME, Store
 from snowth_my_net.web.auth import hash_password
@@ -83,7 +83,7 @@ def _put(root: Path, relative: Path, text: str, mode: int) -> str:
             out.write(text)
             out.flush()
             os.fsync(out.fileno())
-        os.replace(temp, path)
+        replace(temp, path)
     except BaseException:
         temp.unlink(missing_ok=True)
         raise

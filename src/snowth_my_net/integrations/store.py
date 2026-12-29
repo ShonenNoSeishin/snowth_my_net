@@ -18,7 +18,7 @@ from pathlib import Path
 from snowth_my_net.config.loader import LoadedConfig
 from snowth_my_net.config.schema import DockerCfg, ProxmoxCfg
 from snowth_my_net.config.secrets import SecretError, resolve_secret
-from snowth_my_net.export.atomic import fresh_temp
+from snowth_my_net.export.atomic import fresh_temp, replace
 
 STORE_NAME = "integrations.json"
 SECRETS_DIR = "integration_secrets"
@@ -69,7 +69,7 @@ def _write(loaded: LoadedConfig, data: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             json.dump(data, out, indent=1, sort_keys=True)
-        os.replace(temp, path)
+        replace(temp, path)
     except BaseException:
         temp.unlink(missing_ok=True)
         raise
@@ -146,7 +146,7 @@ def add(loaded: LoadedConfig, kind: str, values: dict, token: str = "") -> Integ
         fd, temp = fresh_temp(secrets / name, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             out.write(token)
-        os.replace(temp, secrets / name)
+        replace(temp, secrets / name)
     data = _read(loaded)
     stored = {k: v for k, v in values.items() if v not in (None, "")}
     data["items"].append({"kind": kind, "enabled": True, **stored})
@@ -173,7 +173,7 @@ def save_status(loaded: LoadedConfig, results: dict) -> None:
         fd, temp = fresh_temp(path, 0o640)
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             json.dump(merged, out)
-        os.replace(temp, path)
+        replace(temp, path)
 
 
 def remove(loaded: LoadedConfig, name: str) -> bool:

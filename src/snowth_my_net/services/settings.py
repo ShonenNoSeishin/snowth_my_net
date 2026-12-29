@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from snowth_my_net.config.loader import LoadedConfig
-from snowth_my_net.export.atomic import fresh_temp
+from snowth_my_net.export.atomic import fresh_temp, replace
 
 SETTINGS_NAME = "services_settings.json"
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -111,7 +111,7 @@ def save(loaded: LoadedConfig, every: str, at: str, weekday: str, intensity: str
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             json.dump({"every": every, "at": at, "weekday": weekday, "intensity": intensity},
                       out)
-        os.replace(temp, path)
+        replace(temp, path)
     except BaseException:
         temp.unlink(missing_ok=True)
         raise

@@ -56,6 +56,12 @@ tunnel à ouvrir, car le formulaire n'écoute que sur la boucle locale du serveu
 changer les réglages : les précédents sont déplacés dans `backup-<time>/`. Détails :
 [docs/fr/deployment.md](docs/fr/deployment.md#en-une-commande).
 
+### Sur un ordinateur portable, pour un audit (Windows ou Linux, sans Docker)
+
+Copiez le dossier, puis double-cliquez sur `snowth-portable.cmd` (Windows) ou lancez
+`./snowth-portable.sh` (Linux). Chaque audit est un fichier chiffré ; *Terminer l'audit* exporte
+tout, puis l'efface : [docs/fr/portable.md](docs/fr/portable.md).
+
 ### Avec pipx (cron ou systemd de l'hôte)
 
 ```bash

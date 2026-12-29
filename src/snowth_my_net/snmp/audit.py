@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
 from snowth_my_net.config.loader import ResolvedCredential
 from snowth_my_net.config.schema import CredentialCfg
+from snowth_my_net.export.atomic import replace
 from snowth_my_net.snmp.client import EnginePool, SnmpParams
 from snowth_my_net.snmp.credentials import probe
 from snowth_my_net.snmp.target import Target
@@ -75,7 +75,7 @@ def save(path: Path, payload: dict) -> None:
     """Replace the file whole: a reader never sees half of one."""
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"format": FORMAT, **payload}, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    replace(tmp, path)
 
 
 def load(path: Path) -> dict | None:

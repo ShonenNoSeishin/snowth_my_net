@@ -18,7 +18,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from snowth_my_net.export.atomic import fresh_temp
+from snowth_my_net.export.atomic import fresh_temp, replace
 from snowth_my_net.export.csvout import formula_safe
 from snowth_my_net.snmp.values import normalize_mac
 
@@ -117,7 +117,7 @@ class Names:
                 out.write(text)
                 out.flush()
                 os.fsync(out.fileno())
-            os.replace(temp, self.path)
+            replace(temp, self.path)
         except BaseException:
             temp.unlink(missing_ok=True)
             raise

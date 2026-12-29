@@ -15,7 +15,8 @@ FORBIDDEN_MODULES = {"subprocess", "pty", "pexpect"}
 HOOKS = SRC / "hooks.py"
 JOBS = SRC / "web" / "jobs.py"
 SCAN = SRC / "enrich" / "scan.py"
-MAY_SPAWN = (HOOKS, JOBS, SCAN)            # the three places a process is started, each audited
+PROCTREE = SRC / "proctree.py"
+MAY_SPAWN = (HOOKS, JOBS, SCAN, PROCTREE)  # the places a process is started, each audited
 
 
 def is_os_process_call(node) -> bool:
@@ -94,12 +95,26 @@ def test_the_buttons_never_use_a_shell():
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
              and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
              and node.func.value.id == "subprocess"]
-    assert [c.func.attr for c in calls] == ["run"]
-    run = calls[0]
-    assert isinstance(run.args[0], ast.Name)                   # an argv list, not a string
-    keywords = {k.arg for k in run.keywords}
+    assert [c.func.attr for c in calls] == ["Popen", "CompletedProcess"]
+    popen = calls[0]
+    assert isinstance(popen.args[0], ast.Name)                 # an argv list, not a string
+    keywords = {k.arg for k in popen.keywords}
     assert "shell" not in keywords and "executable" not in keywords
-    assert "timeout" in keywords                               # it can never hang forever
+    assert "start_new_session" in keywords                     # it ends with what it started
+    waits = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+             and isinstance(n.func, ast.Attribute) and n.func.attr == "communicate"]
+    assert "timeout" in {k.arg for k in waits[0].keywords}     # it can never hang forever
+
+
+def test_stopping_a_process_starts_only_taskkill():
+    tree = ast.parse(PROCTREE.read_text(encoding="utf-8"))
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+             and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+             and n.func.value.id == "subprocess"]
+    assert [c.func.attr for c in calls] == ["run"]
+    argv = calls[0].args[0]
+    assert isinstance(argv, ast.List) and argv.elts[0].value == "taskkill"
+    assert "timeout" in {k.arg for k in calls[0].keywords}
 
 
 def test_hooks_never_use_a_shell():

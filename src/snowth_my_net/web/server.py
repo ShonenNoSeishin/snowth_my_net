@@ -128,11 +128,13 @@ NAV = (Page("/", "tab.devices"), Page("/ports", "tab.ports"), Page("/nodes", "ta
        Page("/files", "web.tab.files"), Page("/docs", "web.tab.docs"))
 SNMP_PAGE = Page("/snmp", "web.snmp.tab")
 ACCOUNTS_PAGE = Page("/accounts", "web.accounts.tab")
+MISSION_PAGE = Page("/mission", "mission.tab")
 APPLICATION_MAX = 64                       # an application label, as typed on the Services page
 LOCKED_PAGES = ("/snmp", "/accounts", "/workloads")   # the password again before they open
 FLASH_SECONDS = 300                        # a result not shown by then is dropped
 WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", "/services-run",
-               "/services-settings", "/integrations", *IMPORT_POSTS)   # operator and up
+               "/services-settings", "/integrations", "/mission",
+               *IMPORT_POSTS)                                          # operator and up
 
 
 class Site:
@@ -153,6 +155,7 @@ class Site:
         self.labels = store_for(loaded.paths)      # MAC -> name given by hand
         self.jobs = Runner(str(loaded.paths.config_file), loaded.cfg.general.run_timeout)
         self.writing = threading.Lock()
+        self.portable = None                       # the open mission, in the portable edition
         # What a change on the Accounts page has to say, kept for the page it redirects to: a
         # reload (F5) then shows the page again instead of sending the change twice. In memory
         # only, one entry per session, a few minutes at most: a one-time password included.
@@ -451,7 +454,8 @@ class Site:
               logged_in: bool = True, t=None, refresh: int = 0, script: str = "") -> bytes:
         t = t or self.t
         pages_shown = (*NAV, *((SNMP_PAGE,) if self.manageable else ()),
-                       *((ACCOUNTS_PAGE,) if self.administrable else ()))
+                       *((ACCOUNTS_PAGE,) if self.administrable and not self.portable else ()),
+                       *((MISSION_PAGE,) if self.portable and self.administrable else ()))
         nav = "".join(
             '<a href="{}" class="{}">{}</a>'.format(
                 page.path, "on" if page.path == active else "", esc(t(page.label_key)))
@@ -1662,6 +1666,10 @@ class Site:
             if not self.sessions.confirmed(token):
                 return HTTPStatus.OK, html_type, self.confirm_page(t)
             return HTTPStatus.OK, html_type, self.snmp_page(t)
+        if path == "/mission" and self.portable is not None and self.administrable:
+            from snowth_my_net.web import mission
+
+            return HTTPStatus.OK, html_type, mission.page(self, t)
         if path == "/accounts":
             if not self.administrable:
                 return self.refusal_page(t, self.guarded)
@@ -2048,7 +2056,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path not in ("/login", "/logout", "/password", "/name", "/action",
                                "/snmp", "/confirm", "/accounts", "/scan", "/service-label",
                                "/services-run", "/services-settings", "/integrations",
-                               *IMPORT_POSTS):
+                               "/mission", *IMPORT_POSTS):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if parsed.path in ("/snmp", "/confirm", "/accounts"):
@@ -2092,6 +2100,14 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/scan":
             status, where, body = site.start_scan(form, site.sessions.user_of(token) or "", lang)
             self.finish_response(status, where, body)
+            return
+        if parsed.path == "/mission":
+            if site.portable is None or not site.administrable:
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            from snowth_my_net.web import mission
+
+            self.finish_response(*mission.act(site, form, self.caller(), lang))
             return
         if parsed.path == "/integrations":
             status, where, body = site.integrations_post(form, site.sessions.user_of(token) or "",

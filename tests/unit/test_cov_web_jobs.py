@@ -86,13 +86,9 @@ def test_a_partial_collect_is_not_a_failure():
 
 
 def test_a_job_that_never_ends_is_stopped(monkeypatch):
-    runner = FakeRunner()
+    runner = FakeRunner(seconds=60)
     runner.timeout = 0
-
-    def timeout(*args, **kwargs):
-        raise subprocess.TimeoutExpired(cmd="x", timeout=1)
-
-    monkeypatch.setattr(subprocess, "run", timeout)
+    monkeypatch.setattr(jobs, "GRACE", 0.3)
     runner.start("collect")
     wait_for(lambda: runner.last is not None)
     assert runner.last.exit_code == 124 and "stopped after" in runner.last.summary
@@ -100,10 +96,37 @@ def test_a_job_that_never_ends_is_stopped(monkeypatch):
 
 def test_a_command_that_cannot_be_started_is_reported(monkeypatch):
     runner = FakeRunner()
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
     runner.start("collect")
     wait_for(lambda: runner.last is not None)
     assert runner.last.exit_code == 127 and "no" in runner.last.summary
+
+
+def test_a_running_job_is_stopped_with_what_it_started(tmp_path):
+    import os
+
+    marker = tmp_path / "child"
+    runner = FakeRunner()
+    script = (f"import subprocess,sys,time; p = subprocess.Popen([sys.executable, '-c', "
+              f"'import time; time.sleep(60)']); open({str(marker)!r}, 'w').write(str(p.pid)); "
+              f"time.sleep(60)")
+    runner.argv = lambda what, extra=(): [sys.executable, "-c", script]
+    runner.start("services")
+    wait_for(lambda: marker.exists() and marker.read_text())
+    runner.stop()
+    assert runner.current is None and runner.last.exit_code != 0
+    child = int(marker.read_text())
+
+    def gone() -> bool:
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            return True
+        with open(f"/proc/{child}/stat") as handle:      # not reaped yet: ended all the same
+            return handle.read().split(")")[1].split()[0] == "Z"
+
+    wait_for(gone)
+    assert gone()
 
 
 @pytest.mark.parametrize(("what", "payload", "expected"), [

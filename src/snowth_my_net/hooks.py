@@ -26,6 +26,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from snowth_my_net import proctree
 from snowth_my_net.config.loader import LoadedConfig
 from snowth_my_net.config.schema import HOOK_EVENT_FIELDS, HookCfg, hook_placeholders
 from snowth_my_net.logs import REDACTOR, get_logger
@@ -96,6 +97,9 @@ def _tail(data: bytes, limit: int = 2000) -> str:
 
 
 def _terminate(process: subprocess.Popen) -> None:
+    if os.name != "posix":
+        proctree.stop(process)
+        return
     for sig, wait in ((signal.SIGTERM, KILL_GRACE_S), (signal.SIGKILL, None)):
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, sig)

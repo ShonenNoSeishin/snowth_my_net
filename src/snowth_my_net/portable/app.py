@@ -1,0 +1,230 @@
+"""The start page of the portable edition: open a mission, make one, delete one, leave.
+
+It is the setup form's server (a link with a token, a cookie, the loopback only) with a few more
+pages. One mission is open at a time; its interface is a second server on the same loopback.
+"""
+
+from __future__ import annotations
+
+import hmac
+import signal
+import sys
+import threading
+import time
+import webbrowser
+from http import HTTPStatus
+from pathlib import Path
+from urllib.parse import urlparse
+
+from snowth_my_net.logs import get_logger
+from snowth_my_net.portable import mission as missions
+from snowth_my_net.portable.vault import MIN_PASSWORD, VaultError, WrongPassword
+from snowth_my_net.setup import plan as planning
+from snowth_my_net.setup.wizard import Handler, Wizard, WizardServer, esc
+
+log = get_logger("portable")
+MISTAKES = 5                                 # wrong passwords before a pause
+PAUSE = 30.0
+
+
+class Launcher(Wizard):
+    def __init__(self, root: Path, language: str = "fr") -> None:
+        super().__init__(root, {"language": language}, "portable")
+        self.mission: missions.Mission | None = None
+        self.address = ""
+        self.quit = threading.Event()
+        self._busy = threading.Lock()
+        self._mistakes = 0
+        self._until = 0.0
+
+    # ----------------------------------------------------------------- pages
+
+    def home_page(self, t, message: str = "", tone: str = "failed") -> bytes:
+        notice = (f'<p class="state notice {tone}" role="status">{esc(message)}</p>'
+                  if message else "")
+        token = f'<input type="hidden" name="token" value="{esc(self.token)}">'
+        cards = []
+        for i, name in enumerate(missions.names(self.root)):
+            hidden = f'<input type="hidden" name="mission" value="{esc(name)}">'
+            cards.append(
+                f'<li class="mission"><b>{esc(name)}</b>'
+                f'<form method="post" action="/open">{token}{hidden}'
+                f'<label for="p{i}">{esc(t("setup.password"))}</label>'
+                f'<input id="p{i}" type="password" name="password" required '
+                f'autocomplete="off"><button class="primary">{esc(t("portable.open"))}</button>'
+                f'</form><details><summary>{esc(t("portable.delete"))}</summary>'
+                f'<form method="post" action="/delete">{token}{hidden}'
+                f'<label for="d{i}">{esc(t("portable.delete_type"))}</label>'
+                f'<input id="d{i}" name="typed" required autocomplete="off">'
+                f'<button>{esc(t("portable.delete_do"))}</button></form></details></li>')
+        listing = (f'<ul class="missions">{"".join(cards)}</ul>' if cards else
+                   f'<p class="note">{esc(t("portable.none"))}</p>')
+        body = (f'{notice}<p class="intro">{esc(t("portable.home"))}</p>{listing}'
+                f'<div class="portable-foot"><a class="btn primary" href="/new">'
+                f'{esc(t("portable.new"))}</a><form method="post" action="/quit">{token}'
+                f'<button>{esc(t("portable.quit"))}</button></form></div>')
+        return self.page(t, t("portable.title"), body)
+
+    def open_page(self, t) -> bytes:
+        """The mission is open: go to it (a link, and at once where scripts run)."""
+        return self.page(t, t("portable.title"),
+                         f'<p class="state notice ok">'
+                         f'{esc(t("portable.is_open", name=self.mission.name))}</p>'
+                         f'<p><a class="btn primary" data-go href="{esc(self.address)}">'
+                         f'{esc(t("portable.go"))}</a></p>')
+
+    # ----------------------------------------------------------------- actions
+
+    def current(self) -> missions.Mission | None:
+        if self.mission is not None and self.mission.is_over:
+            self.mission = None
+        return self.mission
+
+    def _enter(self, mission: missions.Mission) -> str:
+        """Start it; the cookie that signs its reader in."""
+        mission.home = self.home
+        try:
+            self.address = mission.start()
+        except BaseException:
+            mission.close()
+            raise
+        self.mission = mission
+        log.info("mission opened (%s)", mission.protection)
+        return mission.session()
+
+    home = ""
+
+    def act(self, path: str, form: dict, t) -> tuple[int, bytes, list[str]]:
+        """``(status, page, cookies)`` for a POST that passed every check."""
+        def value(key: str) -> str:
+            return (form.get(key) or [""])[0]
+
+        with self._busy:
+            if path == "/quit":
+                self.quit.set()
+                return HTTPStatus.OK, self.page(t, t("portable.title"),
+                                                f'<p>{esc(t("portable.bye"))}</p>'), []
+            if self.current() is not None:
+                return HTTPStatus.OK, self.open_page(t), []
+            if path == "/new":
+                return self._new(form, value("mission").strip(), t)
+            name = value("mission")
+            if name not in missions.names(self.root):
+                return HTTPStatus.NOT_FOUND, self.home_page(t, t("portable.unknown")), []
+            if path == "/delete":
+                if value("typed").strip() != name:
+                    return HTTPStatus.BAD_REQUEST, self.home_page(
+                        t, t("portable.delete_mismatch")), []
+                missions.delete(self.root, name)
+                return HTTPStatus.OK, self.home_page(t, t("portable.deleted", name=name),
+                                                     "ok"), []
+            return self._open(name, value("password"), t)
+
+    def _new(self, form: dict, name: str, t) -> tuple[int, bytes, list[str]]:
+        plan, errors = planning.read_form({**form, "mode": ["portable"]}, t, self.defaults)
+        if not missions.valid_name(name):
+            errors["mission"] = t("portable.bad_name")
+        elif name.casefold() in {n.casefold() for n in missions.names(self.root)}:
+            errors["mission"] = t("portable.exists")
+        if errors:
+            return HTTPStatus.BAD_REQUEST, self.form_page(t, form, errors, "/new"), []
+        mission = missions.Mission.create(self.root, name, plan.admin_password, plan)
+        cookie = self._enter(mission)
+        return HTTPStatus.OK, self.open_page(t), [cookie]
+
+    def _open(self, name: str, password: str, t) -> tuple[int, bytes, list[str]]:
+        waiting = self._until - time.monotonic()
+        if waiting > 0:
+            return HTTPStatus.TOO_MANY_REQUESTS, self.home_page(
+                t, t("web.too_many", seconds=int(waiting) + 1)), []
+        try:
+            mission = missions.Mission.open(self.root, name, password)
+        except (VaultError, missions.MissionError) as exc:
+            self._mistakes += 1
+            if self._mistakes >= MISTAKES:
+                self._mistakes, self._until = 0, time.monotonic() + PAUSE
+            log.warning("mission not opened: %s", exc)
+            return HTTPStatus.BAD_REQUEST, self.home_page(
+                t, t("portable.wrong") if isinstance(exc, WrongPassword)
+                else t("portable.not_opened", reason=str(exc))), []
+        self._mistakes = 0
+        cookie = self._enter(mission)
+        return HTTPStatus.OK, self.open_page(t), [cookie]
+
+
+class LauncherHandler(Handler):
+    def do_GET(self) -> None:                # name imposed by BaseHTTPRequestHandler
+        path = urlparse(self.path).path
+        if path not in ("/", "/new") or urlparse(self.path).query or not self.wizard.knows(
+                self.headers.get("Cookie")):
+            super().do_GET()                 # the link, the language, the files, the refusals
+            return
+        if self.refuse_foreign():
+            return
+        launcher, t = self.wizard, self.translator()
+        if launcher.current() is not None:
+            self.answer(HTTPStatus.OK, launcher.open_page(t))
+        elif path == "/new":
+            self.answer(HTTPStatus.OK, launcher.form_page(t, action="/new"))
+        else:
+            self.answer(HTTPStatus.OK, launcher.home_page(t))
+
+    def dispatch(self, form: dict, t) -> None:
+        launcher, path = self.wizard, urlparse(self.path).path
+        if not hmac.compare_digest((form.get("token") or [""])[0].encode(),
+                                   launcher.token.encode()):
+            self.answer(HTTPStatus.FORBIDDEN, launcher.home_page(t, t("setup.forbidden")))
+            return
+        try:
+            status, page, cookies = launcher.act(path, form, t)
+        except Exception as exc:             # shown, never a page that does not answer
+            log.exception("start page: %s failed", path)
+            status, cookies = HTTPStatus.INTERNAL_SERVER_ERROR, []
+            page = launcher.home_page(t, t("portable.failed", reason=str(exc)))
+        self.answer(status, page, cookies=cookies)
+
+    posts = ("/new", "/open", "/delete", "/quit")
+
+
+class LauncherServer(WizardServer):
+    handler = LauncherHandler
+
+
+def run(root: Path, language: str = "fr", port: int = 0, browse: bool = True,
+        out=sys.stdout) -> int:
+    """Serve until the reader leaves; an open mission is then saved and closed."""
+    root = root.resolve()
+    missions.folder(root).mkdir(mode=0o700, parents=True, exist_ok=True)
+    left = missions.sweep(root)
+    if left:
+        print(f"wiped {left} working folder(s) a previous session had not closed", file=out)
+    launcher = Launcher(root, language)
+    server = LauncherServer(("127.0.0.1", port), launcher)
+    launcher.home = f"http://127.0.0.1:{server.server_address[1]}/"
+    link = f"{launcher.home}?t={launcher.token}"
+    print(f"snowth_my_net portable\n\n    {link}\n\nOpen this link if the browser does not. "
+          f"Ctrl+C closes everything and keeps the missions encrypted.\n"
+          f"(mission passwords: {MIN_PASSWORD} characters at least)", file=out, flush=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    # Ctrl+C, a closed terminal, a shutdown: each only asks to leave. None may raise, or a
+    # second one, arriving while the mission is being saved and wiped, would cut that short.
+    for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
+        if hasattr(signal, name) and threading.current_thread() is threading.main_thread():
+            signal.signal(getattr(signal, name), lambda *_: launcher.quit.set())
+    if browse:
+        webbrowser.open(link)
+    code = 0
+    try:
+        while not launcher.quit.wait(0.5):
+            pass
+        time.sleep(0.5)                      # the last page reaches the browser
+    finally:
+        mission = launcher.current()
+        if mission is not None:
+            print("saving the mission…", file=out, flush=True)
+            if not mission.close():
+                print(f"something could not be erased: {mission.workdir}", file=out, flush=True)
+                code = 1
+        server.shutdown()
+        server.server_close()
+    return code

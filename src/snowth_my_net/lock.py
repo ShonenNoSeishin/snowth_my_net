@@ -1,6 +1,6 @@
 """Exclusive lock on the state, held for the whole duration of a writing command.
 
-``flock`` is released by the kernel when the process dies, so a crash never leaves a stale
+The lock is released by the kernel when the process dies, so a crash never leaves a stale
 lock behind. It works between the host and containers sharing the same local directory; it is
 not reliable on NFS/CIFS, which is why the state must live on a local disk.
 """
@@ -8,12 +8,12 @@ not reliable on NFS/CIFS, which is why the state must live on a local disk.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import time
 from pathlib import Path
 
+from snowth_my_net import filelock
 from snowth_my_net.clock import iso_z
 
 
@@ -41,20 +41,17 @@ class StateLock:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
         start = time.monotonic()
-        while True:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                waited = time.monotonic() - start
-                if waited >= wait:
-                    holder = _read_holder(fd)
-                    os.close(fd)
-                    raise LockBusy(self.path, holder, waited) from None
-                time.sleep(min(1.0, max(0.05, wait - waited)))
+        while not filelock.try_lock(fd):
+            waited = time.monotonic() - start
+            if waited >= wait:
+                holder = _read_holder(fd)
+                os.close(fd)
+                raise LockBusy(self.path, holder, waited)
+            time.sleep(min(1.0, max(0.05, wait - waited)))
         info = {"pid": os.getpid(), "command": self.command, "started_at": int(time.time())}
         os.ftruncate(fd, 0)
-        os.pwrite(fd, json.dumps(info).encode(), 0)
+        os.lseek(fd, 0, os.SEEK_SET)            # no pwrite on Windows
+        os.write(fd, json.dumps(info).encode())
         self._fd = fd
 
     def release(self) -> None:
@@ -62,7 +59,7 @@ class StateLock:
             return
         with contextlib.suppress(OSError):
             os.ftruncate(self._fd, 0)
-        fcntl.flock(self._fd, fcntl.LOCK_UN)
+        filelock.unlock(self._fd)
         os.close(self._fd)
         self._fd = None
 
@@ -75,7 +72,8 @@ class StateLock:
 
 def _read_holder(fd: int) -> dict:
     try:
-        data = os.pread(fd, 4096, 0)
+        os.lseek(fd, 0, os.SEEK_SET)
+        data = os.read(fd, 4096)
         return json.loads(data) if data else {}
     except (OSError, ValueError):
         return {}

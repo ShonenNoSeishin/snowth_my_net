@@ -9,6 +9,8 @@ import logging
 import os
 import runpy
 import sys
+import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -29,7 +31,8 @@ def test_version_without_installed_metadata(monkeypatch):
     monkeypatch.setattr(importlib.metadata, "version", missing)
     try:
         reloaded = importlib.reload(snowth_my_net)
-        assert reloaded.__version__ == "0.0.0+unknown"
+        text = (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text()
+        assert reloaded.__version__ == tomllib.loads(text)["project"]["version"]
     finally:
         monkeypatch.undo()
         importlib.reload(snowth_my_net)

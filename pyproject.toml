@@ -16,6 +16,7 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: System Administrators",
     "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Topic :: System :: Networking :: Monitoring",
 ]
@@ -33,6 +34,8 @@ dependencies = [
     "dnspython>=2.9.2",
     # Terminal management interface; imported only by the `tui` command.
     "textual>=8,<9",
+    # Windows has no time zone database of its own (portable edition).
+    "tzdata>=2025.2; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

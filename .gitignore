@@ -23,3 +23,8 @@ htmlcov/
 
 # Previous installations moved aside by 'snowth_my_net setup' (they hold secrets)
 /backup-*/
+
+# Portable edition: its Python and libraries, the encrypted missions, the exports
+/.portable/
+/missions/
+/exports/

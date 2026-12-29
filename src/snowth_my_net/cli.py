@@ -259,6 +259,14 @@ def _read_integrations(loaded: LoadedConfig, repo: Repo, only: str | None = None
         return []
 
 
+def cmd_portable(args: argparse.Namespace) -> int:
+    from snowth_my_net.portable import app
+
+    # The terminal of someone on a site: the link and what goes wrong, not every request.
+    setup_logging(args.log_level or "warning", args.log_file, args.quiet)
+    return app.run(Path(args.dir), args.language, args.port, not args.no_browser)
+
+
 def cmd_docker_proxy(args: argparse.Namespace) -> int:
     from snowth_my_net.integrations import proxy
 
@@ -2184,6 +2192,15 @@ def build_parser() -> argparse.ArgumentParser:
                    help="scan: only if its time has come (services.every, services.at, or the "
                         "Services page); otherwise exit at once — what the scheduler runs")
     p.set_defaults(func=cmd_services)
+
+    p = sub.add_parser("portable", parents=[common],
+                       help="the portable edition: a start page on this machine, one encrypted "
+                            "file per mission, no Docker (snowth-portable runs it for you)")
+    p.add_argument("--dir", default=".", help="where missions/ and exports/ are (default: here)")
+    p.add_argument("--port", type=int, default=0, help="port of the start page (default: any free)")
+    p.add_argument("--language", choices=["fr", "en"], default="fr")
+    p.add_argument("--no-browser", action="store_true", help="only print the link")
+    p.set_defaults(func=cmd_portable)
 
     p = sub.add_parser("docker-proxy", parents=[common],
                        help="serve the two Docker reads snowth needs (containers, info), "

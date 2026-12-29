@@ -13,3 +13,7 @@ dist
 build
 
 backup-*
+
+.portable
+missions
+exports
