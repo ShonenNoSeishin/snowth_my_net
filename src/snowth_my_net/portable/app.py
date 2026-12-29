@@ -14,13 +14,14 @@ import time
 import webbrowser
 from http import HTTPStatus
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
+from snowth_my_net.export.atomic import atomic_write
 from snowth_my_net.logs import get_logger
 from snowth_my_net.portable import mission as missions
 from snowth_my_net.portable.vault import MIN_PASSWORD, VaultError, WrongPassword
 from snowth_my_net.setup import plan as planning
-from snowth_my_net.setup.wizard import Handler, Wizard, WizardServer, esc
+from snowth_my_net.setup.wizard import COOKIE, Handler, Wizard, WizardServer, esc
 
 log = get_logger("portable")
 MISTAKES = 5                                 # wrong passwords before a pause
@@ -155,6 +156,16 @@ class Launcher(Wizard):
 class LauncherHandler(Handler):
     def do_GET(self) -> None:                # name imposed by BaseHTTPRequestHandler
         path = urlparse(self.path).path
+        given = (parse_qs(urlparse(self.path).query).get("t") or [""])[0]
+        if path == "/" and given and Wizard.loopback_host(self.headers.get("Host")) and (
+                hmac.compare_digest(given.encode(), self.wizard.token.encode())):
+            # A page rather than a redirect: coming from a file, a browser would not send a
+            # Strict cookie along the redirect; from a page of this server, it does.
+            self.answer(HTTPStatus.OK, b'<!doctype html><meta http-equiv="refresh" '
+                                       b'content="0;url=/"><a href="/">snowth_my_net</a>',
+                        cookies=[f"{COOKIE}={self.wizard.token}; Path=/; HttpOnly; "
+                                 "SameSite=Strict"])
+            return
         if path not in ("/", "/new") or urlparse(self.path).query or not self.wizard.knows(
                 self.headers.get("Cookie")):
             super().do_GET()                 # the link, the language, the files, the refusals
@@ -211,8 +222,14 @@ def run(root: Path, language: str = "fr", port: int = 0, browse: bool = True,
     for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
         if hasattr(signal, name) and threading.current_thread() is threading.main_thread():
             signal.signal(getattr(signal, name), lambda *_: launcher.quit.set())
+    # Anyone on the computer can read the arguments of a process, the browser's included: it is
+    # given a private file that leads to the link, never the link.
+    door = missions.folder(root) / ".start.html"
     if browse:
-        webbrowser.open(link)
+        atomic_write(door, f'<!doctype html><meta charset="utf-8"><title>snowth_my_net</title>'
+                           f'<meta http-equiv="refresh" content="0;url={esc(link)}">'.encode(),
+                     0o600)
+        webbrowser.open(door.as_uri())
     code = 0
     try:
         while not launcher.quit.wait(0.5):
@@ -222,9 +239,14 @@ def run(root: Path, language: str = "fr", port: int = 0, browse: bool = True,
         mission = launcher.current()
         if mission is not None:
             print("saving the mission…", file=out, flush=True)
-            if not mission.close():
-                print(f"something could not be erased: {mission.workdir}", file=out, flush=True)
+            try:
+                left = "" if mission.close() else "something could not be erased"
+            except Exception as exc:             # a full disk, a USB stick pulled out
+                left = f"NOT SAVED ({exc}); its data is still, unencrypted, in"
+            if left:
+                print(f"{left}: {mission.workdir}", file=out, flush=True)
                 code = 1
+        door.unlink(missing_ok=True)
         server.shutdown()
         server.server_close()
     return code

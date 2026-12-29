@@ -25,7 +25,8 @@ from pathlib import Path
 
 import yaml
 
-from snowth_my_net.config.loader import LoadedConfig, load_config
+from snowth_my_net.config.loader import LoadedConfig, load_config, parse_config_text
+from snowth_my_net.config.validate import ConfigError
 from snowth_my_net.export.atomic import atomic_write
 from snowth_my_net.lock import LockBusy, StateLock
 from snowth_my_net.logs import get_logger
@@ -44,6 +45,7 @@ TICK = 2.0
 EXPORT_TIMEOUT = 600.0
 NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,46}[A-Za-z0-9])?")
 RESERVED = re.compile(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?")
+VARIABLE = re.compile(r"SNOWTH_MISSION_[0-9]{1,4}")
 LEFT_OUT = re.compile(r"(-wal|-shm|\.lock)$|^web_sessions\.json$|^\..*\.tmp-|^state\.sqlite$")
 
 
@@ -140,6 +142,49 @@ def sweep(root: Path) -> int:
 # --------------------------------------------------------------------------- the mission
 
 
+def _ours() -> dict:
+    """The part of a mission's configuration that is never read from its file."""
+    return {"general": {"state_dir": "state", "output_dir": "output", "secrets_dir": "none"},
+            "web": {"actions": True, "nmap": scan.installed(), "auth": {"users": [
+                {"name": ACCOUNT, "role": "admin", "password_env": PASSWORD_ENV}]}}}
+
+
+def accept(files: dict[str, bytes]) -> dict[str, bytes]:
+    """A mission may come from someone else, with its password. It holds data, never something
+    to run: a hook, an extension, a path outside its folder or a variable of this computer are
+    refused here, and what this program decides is written again rather than believed."""
+    def refuse(what: str) -> MissionError:
+        return MissionError(f"this file holds something a mission never does ({what}): "
+                            "it was not opened")
+
+    for name in files:
+        if name not in ("config.yml", "secrets.json") and not name.startswith(
+                ("state/", "output/")):
+            raise refuse(name[:60])
+    try:
+        values = json.loads(files["secrets.json"])
+        data = yaml.safe_load(files["config.yml"])
+        language = data["general"].get("language", "fr")
+        unknown = set(data) - {"version", "general", "credentials", "discovery", "web", "schedule"}
+        if unknown:
+            raise refuse(", ".join(sorted(map(str, unknown)))[:60])
+        for name, value in values.items():
+            if not VARIABLE.fullmatch(name) or not isinstance(value, str):
+                raise refuse("a variable")
+        for entry in data["credentials"]:
+            for key, value in entry.items():
+                if key.endswith("_file") or (key.endswith("_env") and value not in values):
+                    raise refuse(f"credentials: {key}"[:60])
+        data |= _ours()
+        data["general"]["language"] = language if language in ("fr", "en") else "fr"
+        data["schedule"] = {"collect": str(data["schedule"]["collect"]), "export_push": None}
+        parse_config_text(yaml.safe_dump(data), "mission")
+    except (KeyError, TypeError, AttributeError, ValueError, yaml.YAMLError, ConfigError) as exc:
+        raise MissionError(f"its configuration cannot be read ({type(exc).__name__})") from None
+    return {**files, "config.yml": yaml.safe_dump(data, sort_keys=False,
+                                                  allow_unicode=True).encode()}
+
+
 def contents(plan: Plan) -> dict[str, bytes]:
     """What a new vault holds: the configuration, and the secrets it names as variables."""
     data = yaml.safe_load(plan.config_text())
@@ -148,9 +193,7 @@ def contents(plan: Plan) -> dict[str, bytes]:
     for entry in data["credentials"]:
         for key in [k for k in entry if k.endswith("_file")]:
             entry[key.removesuffix("_file") + "_env"] = variables[entry.pop(key)]
-    data["general"] |= {"state_dir": "state", "output_dir": "output", "secrets_dir": "none"}
-    data["web"] = {"actions": True, "nmap": scan.installed(), "auth": {"users": [
-        {"name": ACCOUNT, "role": "admin", "password_env": PASSWORD_ENV}]}}
+    data |= {"web": _ours()["web"], "general": {**data["general"], **_ours()["general"]}}
     data["schedule"] = {"collect": data["schedule"]["collect"], "export_push": None}
     return {"config.yml": yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode(),
             "secrets.json": json.dumps({variables[n]: v for n, v in values.items()}).encode()}
@@ -175,7 +218,9 @@ class Mission:
         self.saved_at = time.time()
         self._saved = self._signature()
         self._saving = threading.Lock()
-        self._over = threading.Event()
+        self._over = threading.Event()               # closed: nothing of it runs any more
+        self._paused = False                         # being closed: nothing new starts
+        self._ending = threading.RLock()
         self.server = None
         self.home = ""                               # the start page, for the last link
 
@@ -214,7 +259,7 @@ class Mission:
         lock = cls._locked(root, name)
         try:
             vault, files = Vault.open(folder(root) / (name + SUFFIX), password)
-            return cls(root, name, vault, files, password, lock)
+            return cls(root, name, vault, accept(files), password, lock)
         except BaseException:
             lock.release()
             raise
@@ -225,9 +270,18 @@ class Mission:
         """Serve the interface on the loopback; the address, once it answers."""
         from snowth_my_net.web.server import build
 
+        # A variable of this computer (a server installed on it too) must not send the data of
+        # the mission somewhere else than its folder.
+        for variable in [v for v in os.environ if re.fullmatch(r"SNOWTH_\w+_DIR", v)]:
+            log.warning("%s is ignored while a mission is open", variable)
+            del os.environ[variable]
         os.environ.update(self.variables)
         os.environ[PASSWORD_ENV] = self._password_hash
         self.loaded: LoadedConfig = load_config(self.workdir / "config.yml")
+        inside = self.workdir.resolve()
+        for path in (self.loaded.paths.state_dir, self.loaded.paths.output_dir):
+            if not path.resolve().is_relative_to(inside):
+                raise MissionError(f"{path} is outside the mission's folder")
         self.server = build(self.loaded, "127.0.0.1", 0)
         self.server.site.portable = self
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -252,6 +306,8 @@ class Mission:
         last_minute = None
         first = True
         while not self._over.wait(TICK):
+            if self._paused:
+                continue
             try:
                 now = datetime.now().astimezone()
                 minute = now.replace(second=0, microsecond=0)
@@ -356,15 +412,12 @@ class Mission:
                 raise MissionError(f"{target} cannot be read back")
         return target
 
-    def _shut(self) -> None:
-        if self._over.is_set():
-            return
-        self._over.set()
+    def _end(self) -> bool:
+        """Stop serving and wipe the working folder. ``False`` when something is left of it."""
         if self.server is not None:
             self.server.site.jobs.stop()
             threading.Thread(target=self.server.shutdown, daemon=True).start()
-
-    def _forget(self) -> bool:
+        self._over.set()
         for name in (*self.variables, PASSWORD_ENV):
             os.environ.pop(name, None)
         clean = wipe(self.workdir)
@@ -375,21 +428,36 @@ class Mission:
         return clean
 
     def close(self) -> bool:
-        """Stop, save, wipe the working folder: the mission is its encrypted file again."""
-        if self.is_over:
-            return True
-        self._shut()
-        self.save()                              # raises rather than wipe what is not saved
-        return self._forget()
+        """Save, stop, wipe the working folder: the mission is its encrypted file again. When it
+        cannot be saved (a full disk), this raises and the mission stays open, to try again."""
+        with self._ending:
+            if self.is_over:
+                return not self.workdir.exists()
+            self._paused = True
+            try:
+                if self.server is not None:
+                    self.server.site.jobs.stop()
+                self.save()
+            except BaseException:
+                self._paused = False
+                raise
+            return self._end()
 
     def finish(self) -> tuple[Path, bool]:
         """Export, then erase everything else. ``(zip, whether nothing is left)``. Nothing is
         erased unless the zip was written and read back."""
-        target = self.export()
-        self._shut()
-        clean = self._forget()
-        shred(self.vault.path)
-        return target, clean and not self.vault.path.exists()
+        with self._ending:
+            if self.is_over:
+                raise MissionError("the mission is closed already")
+            self._paused = True
+            try:
+                target = self.export()
+            except BaseException:
+                self._paused = False
+                raise
+            clean = self._end()
+            shred(self.vault.path)
+            return target, clean and not self.vault.path.exists()
 
 
 def delete(root: Path, name: str) -> None:

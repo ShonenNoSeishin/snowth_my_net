@@ -175,7 +175,99 @@ def test_nothing_is_erased_when_the_export_fails(tmp_path, monkeypatch):
         mission.close()
 
 
+def test_a_mission_that_cannot_be_saved_stays_open(tmp_path, monkeypatch):
+    mission = make(tmp_path)
+    mission.start()
+    save = mission.save
+    monkeypatch.setattr(mission, "save", lambda: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError, match="disk full"):
+        mission.close()
+    assert not mission.is_over and mission.workdir.exists() and not mission._paused
+    monkeypatch.setattr(mission, "save", save)
+    assert mission.close() and not mission.workdir.exists()
+
+
+def test_a_variable_of_the_computer_does_not_move_the_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("SNOWTH_STATE_DIR", str(tmp_path / "elsewhere"))
+    monkeypatch.setenv("SNOWTH_OUTPUT_DIR", str(tmp_path / "elsewhere"))
+    mission = make(tmp_path)
+    try:
+        mission.start()
+        assert mission.loaded.paths.state_dir.is_relative_to(mission.workdir)
+        assert "SNOWTH_STATE_DIR" not in os.environ and not (tmp_path / "elsewhere").exists()
+    finally:
+        mission.close()
+
+
+@pytest.mark.parametrize("change, what", [
+    (lambda c, v, f: c.update(hooks={"after_collect": [{"command": ["sh"]}]}), "hooks"),
+    (lambda c, v, f: c.update(push={"targets": []}), "push"),
+    (lambda c, v, f: c["credentials"][0].update(community_file="/etc/shadow"), "community_file"),
+    (lambda c, v, f: c["credentials"][0].update(community_env="AWS_SECRET"), "community_env"),
+    (lambda c, v, f: v.update(PYTHONPATH="/tmp/evil"), "variable"),
+    (lambda c, v, f: f.update({"extensions/x.py": b"import os"}), "extensions"),
+])
+def test_a_mission_made_by_someone_else_runs_nothing(tmp_path, change, what):
+    import yaml
+
+    make(tmp_path).close()
+    path = tmp_path / "missions" / "Site 42.snowth"
+    vault, files = Vault.open(path, PASSWORD)
+    config, variables = yaml.safe_load(files["config.yml"]), json.loads(files["secrets.json"])
+    change(config, variables, files)
+    vault.save({**files, "config.yml": yaml.safe_dump(config).encode(),
+                "secrets.json": json.dumps(variables).encode()})
+    with pytest.raises(missions.MissionError, match=what):
+        missions.Mission.open(tmp_path, "Site 42", PASSWORD)
+    assert not list((tmp_path / "missions").glob("*.open"))     # nothing was unpacked
+
+
+def test_what_this_program_decides_is_not_read_from_the_file(tmp_path):
+    import yaml
+
+    make(tmp_path).close()
+    vault, files = Vault.open(tmp_path / "missions" / "Site 42.snowth", PASSWORD)
+    config = yaml.safe_load(files["config.yml"])
+    config["general"] |= {"python_extensions": ["evil"], "extensions_dir": "/x",
+                          "log_file": "/tmp/x", "state_dir": "/x"}
+    config["web"] = {"bind": "0.0.0.0", "auth": {"users": []}}
+    vault.save({**files, "config.yml": yaml.safe_dump(config).encode()})
+    mission = missions.Mission.open(tmp_path, "Site 42", PASSWORD)
+    try:
+        kept = yaml.safe_load((mission.workdir / "config.yml").read_text())
+        assert set(kept["general"]) == {"language", "state_dir", "output_dir", "secrets_dir"}
+        assert kept["general"]["state_dir"] == "state" and "bind" not in kept["web"]
+        assert kept["web"]["auth"]["users"][0]["name"] == "audit"
+    finally:
+        mission.close()
+
+
 # --------------------------------------------------------------------------- the pages
+
+
+def test_the_token_is_not_an_argument_of_the_browser(tmp_path, monkeypatch):
+    import io
+
+    from snowth_my_net.portable import app
+
+    opened, out = [], io.StringIO()
+
+    def browser(address):
+        opened.append(address)
+        door = Path(urllib.parse.unquote(urllib.parse.urlparse(address).path))
+        assert door.stat().st_mode & 0o077 == 0
+        link = re.search(r"url=(http://[^\"]+)", door.read_text()).group(1)
+        parsed = urllib.parse.urlparse(link)
+        status, cookie, page = ask(parsed.port, "GET", "/?" + parsed.query)
+        assert status == 200 and "SameSite=Strict" in cookie and 'content="0;url=/"' in page
+        assert ask(parsed.port, "GET", "/", cookie.split(";")[0])[0] == 200
+        ask(parsed.port, "POST", "/quit", cookie.split(";")[0], token=parsed.query[2:])
+
+    monkeypatch.setattr(app.webbrowser, "open", browser)
+    monkeypatch.setattr(app.signal, "signal", lambda *a: None)
+    assert app.run(tmp_path, "en", out=out) == 0
+    assert opened[0].startswith("file://") and "t=" not in opened[0]
+    assert not list((tmp_path / "missions").iterdir())
 
 
 @pytest.fixture
