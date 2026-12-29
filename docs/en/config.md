@@ -197,6 +197,27 @@ before any of this is turned on.
 A NetBIOS answer also states the adapter's own address: when it contradicts the MAC of the row
 being named, the answer came from something else and the name is dropped.
 
+## `services`
+
+Which services the hosts run: a TCP port scan (nmap, without privilege), then the tool's own
+rules name each open port — SSH, a Grafana page, a printer, a database — with how sure it is.
+Off by default: it opens connections to many ports of every host, which an IDS reads as
+reconnaissance. Only what `discovery` may query is scanned, at a capped rate, at night
+(`schedule.services`), a little at a time.
+
+| Key | Default | Description |
+|---|---|---|
+| `services.enabled` | `false` | Schedule the scan, show the Services page with data, add `services.csv` to the exports. |
+| `services.targets` | `known` | `known`: the addresses the tool already knows (polled devices, nodes seen in ARP) — quiet and quick. `ranges`: every address of `services.ranges` — finds hosts nothing else saw, slower and noisier. |
+| `services.ranges` | `[]` | For `targets: ranges`; empty: `discovery.allowed`. A /16 at most per run. |
+| `services.profile` | `common` | `quick` (100 ports), `common` (1000 ports, versions), `all` (65535 ports, versions). |
+| `services.rate` | `100` | Probes a second for the whole scan, at most (`nmap --max-rate`). |
+| `services.http_probe` | `true` | Read the title and the Server header of the web pages found: they name the application behind a proxy. |
+| `services.max_duration` | `10800` | A run stops there and the next one goes on from where it stopped. |
+| `services.stale_after` | `1209600` | A service no scan found since then is shown as gone (14 days). |
+| `services.forget_after` | `7776000` | … and forgotten after that (90 days). |
+| `services.definitions` | `[]` | More rule files (YAML, relative to the configuration); a rule with the id of a shipped one replaces it. Format: `src/snowth_my_net/services/definitions.yml`. |
+
 ## `oui`
 
 | Key | Default | Description |
@@ -209,7 +230,7 @@ being named, the answer came from something else and the name is dropped.
 
 | Key | Default | Description |
 |---|---|---|
-| `export.files` | all but `ports` | `devices`, `nodes`, `links`, `ports`, `snapshot`, `map`. `ports` (`ports.csv`, one row per port) is written only when listed. |
+| `export.files` | all but `ports` | `devices`, `nodes`, `links`, `ports`, `snapshot`, `map`, `services`. `ports` (`ports.csv`, one row per port) is written only when listed; `services` (`services.csv`) whenever `services.enabled`. |
 | `export.allow_empty` | `[]` | CSV files allowed to have no data row. Otherwise an empty CSV is neither written over the previous one nor pushed, and the command exits 1. |
 | `export.csv.line_terminator` | `crlf` | `crlf` (RFC 4180) or `lf`. |
 | `export.csv.formula_safe` | `true` | A text cell starting with `=`, `+`, `-` or `@` (a name a host announced) gets a leading apostrophe, so a spreadsheet never runs it. `false` for an importer that cannot take it. |
@@ -263,6 +284,7 @@ container's scheduler at start-up.
 |---|---|---|
 | `schedule.collect` | `*/10 * * * *` | Frequent: firewalls expire ARP entries within minutes, and the state accumulates observations between exports. `null` disables it. |
 | `schedule.export_push` | `0 11,18 * * *` | `run --no-collect` (export, then push when targets exist). |
+| `schedule.services` | `0 2 * * *` | `services scan`, when `services.enabled`. |
 | `schedule.names` | none | `names ask`: ask every node its own name, answers cached. Needs `names.probe`; without it nothing is scheduled and `check` says so. |
 | `schedule.timezone` | process time zone | Only used to interpret the schedule (`CRON_TZ`); every output is UTC. |
 | `schedule.health_max_age` | `auto` | Allowed age of the last successful collect for `health`; `auto` = twice the longest gap of `schedule.collect`. |

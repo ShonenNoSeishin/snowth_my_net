@@ -52,6 +52,9 @@ def cron_lines(loaded: LoadedConfig, binary: str | None = None,
         if not loaded.cfg.push.targets:
             command.append("--no-push")
         lines.append(CronLine(cfg.export_push, command, "export the files and push them"))
+    if cfg.services and loaded.cfg.services.enabled:
+        lines.append(CronLine(cfg.services, [*base, "services", "scan"],
+                              "find the services the hosts run (port scan, then identify)"))
     if cfg.names and loaded.cfg.names.probe:
         lines.append(CronLine(cfg.names, [*base, "names", "ask"],
                               "ask the hosts their own names (answers are cached)"))

@@ -124,6 +124,21 @@ oui:
 #   networks: [192.0.2.0/24]       # or the word `all`; only ask where the firewall allows it
 #   at_export: true                # false: only `names ask` (schedule.names, or a button) asks
 
+# Which services the hosts run (web, databases, printers, cameras…): a TCP port scan, then the
+# tool's own rules name each open port. Off by default: an IDS reads a port scan as
+# reconnaissance. Runs at night (schedule.services), at a capped rate, inside discovery.allowed.
+# services:
+#   enabled: true
+#   targets: known                 # known: devices + nodes seen in ARP | ranges: every address
+#   ranges: []                     # for targets: ranges; empty = discovery.allowed
+#   profile: common                # quick (100 ports) | common (1000) | all (65535)
+#   rate: 100                      # probes a second, at most
+#   http_probe: true               # page title and Server header name the app behind a proxy
+#   max_duration: 3h               # the next run goes on where this one stopped
+#   stale_after: 14d               # not found since: shown as gone
+#   forget_after: 90d
+#   definitions: []                # your own rule files (same format as the shipped ones)
+
 export:
   files: [devices, nodes, links, snapshot, map]
   allow_empty: []                  # CSV files allowed to have no data row
@@ -161,6 +176,7 @@ schedule:
   collect: "*/10 * * * *"          # often: firewalls expire ARP entries within minutes
   export_push: "0 11,18 * * *"
   # names: "30 6 * * *"            # `names ask`: needs `names.probe`; answers are cached
+  # services: "0 2 * * *"          # `services scan`: needs `services.enabled`
   # timezone: Europe/Brussels      # only used to interpret this schedule; outputs are UTC
   health_max_age: auto             # auto = twice the longest gap between two collects
 

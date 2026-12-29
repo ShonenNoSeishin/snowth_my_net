@@ -9,6 +9,7 @@ and keeps what nmap found, per address, so that the answer outlives the page tha
 from __future__ import annotations
 
 import ipaddress
+import re
 import shutil
 import subprocess
 import time
@@ -78,15 +79,31 @@ def in_scope(cfg, addresses: list[str]) -> tuple[list[str], list[Skipped]]:
     return allowed, skipped
 
 
-def command(addresses: list[str], profile: str, binary: str = "nmap") -> tuple[list[str], int]:
-    """``(argv, seconds allowed)``; the argv is for ``subprocess`` with no shell."""
+HTTP_SCRIPTS = "http-title,http-server-header"   # two reads of a page nmap already opened
+
+
+def command(addresses: list[str], profile: str, binary: str = "nmap", rate: int | None = None,
+            http: bool = False) -> tuple[list[str], int]:
+    """``(argv, seconds allowed)``; the argv is for ``subprocess`` with no shell.
+
+    ``rate`` caps the probes a second of the whole scan; ``http`` reads the title and the
+    Server header of the web pages found (only with a profile that asks the versions).
+    """
     arguments, per_host = PROFILES[profile]
     argv = [binary, "--unprivileged", "-sT", "-n", "--max-retries", "2",
             "--host-timeout", f"{per_host}s", *arguments]
+    if rate:
+        argv += ["--max-rate", str(int(rate))]
+    if http and "-sV" in arguments:
+        argv += ["--script", HTTP_SCRIPTS]
     if len(addresses) == 1:
         argv.append("-Pn")        # one known address: ask it, even if it ignores the discovery
     argv += ["-oX", "-", *addresses]
-    return argv, per_host * (len(addresses) // 32 + 1) + 60
+    allowed = per_host * (len(addresses) // 32 + 1) + 60
+    if rate:                      # a capped rate makes a large range slower than the profile says
+        ports = 100 if profile == "quick" else 1000 if profile == "common" else 65535
+        allowed = max(allowed, int(len(addresses) * ports * 1.5 / rate) + 60)
+    return argv, allowed
 
 
 def parse(xml: str) -> list[dict]:
@@ -113,13 +130,37 @@ def parse(xml: str) -> list[dict]:
             attributes = service.attrib if service is not None else {}
             version = " ".join(part for part in (attributes.get("version", ""),
                                                  attributes.get("extrainfo", "")) if part)
-            ports.append({"port": int(port.get("portid", 0)), "proto": port.get("protocol", ""),
-                          "state": "open", "service": attributes.get("name", ""),
-                          "product": attributes.get("product", ""), "version": version})
+            entry = {"port": int(port.get("portid", 0)), "proto": port.get("protocol", ""),
+                     "state": "open", "service": attributes.get("name", ""),
+                     "product": attributes.get("product", ""), "version": version}
+            # How nmap knows: "probed" (the port answered in that protocol) or "table" (only
+            # the number says so); "tunnel" is ssl for a protocol wrapped in TLS.
+            for key in ("method", "conf", "tunnel"):
+                if attributes.get(key):
+                    entry[key] = attributes[key]
+            for script in port.findall("script"):
+                text = _unescape(script.get("output") or "").strip()[:300]
+                if script.get("id") == "http-title" and text:
+                    entry["http_title"] = text
+                elif script.get("id") == "http-server-header" and text:
+                    entry["http_server"] = text
+            ports.append(entry)
         hidden = [f"{e.get('count')} {e.get('state')}" for e in host.findall("./ports/extraports")]
         hosts.append({"address": address, "status": "ok" if up else "down",
                       "detail": ", ".join(hidden) if not ports else "", "ports": ports})
     return hosts
+
+
+def _unescape(text: str) -> str:
+    """nmap writes the bytes of a script output it will not print as ``\\xHH``: a page title
+    in UTF-8 comes back as ``\\xE2\\x80\\x94``. Turn those back into the characters."""
+    if "\\x" not in text:
+        return text
+    raw = re.sub(r"\\x([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), text)
+    try:
+        return raw.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return text
 
 
 def flag_shared(results: list[dict]) -> int:
@@ -154,13 +195,14 @@ def flag_shared(results: list[dict]) -> int:
     return marked
 
 
-def run(addresses: list[str], profile: str, binary: str | None = None) -> list[dict]:
+def run(addresses: list[str], profile: str, binary: str | None = None, rate: int | None = None,
+        http: bool = False) -> list[dict]:
     """Scan, and return one result per address asked — one nmap did not report is ``down``."""
     exe = binary or shutil.which("nmap")
     if not exe:
         raise ScanError("nmap is not installed here (the Docker image includes it; "
                         "outside Docker, install the nmap package)")
-    argv, allowed = command(addresses, profile, exe)
+    argv, allowed = command(addresses, profile, exe, rate, http)
     started = time.monotonic()
     try:
         done = subprocess.run(argv, capture_output=True, text=True, timeout=allowed,  # noqa: S603

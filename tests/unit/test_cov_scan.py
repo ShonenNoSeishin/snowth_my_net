@@ -54,7 +54,8 @@ method="probed" conf="10"><cpe>cpe:/a:python:simplehttpserver:0.6</cpe></service
 
 def test_a_real_report_gives_the_open_ports_with_what_listens():
     hosts = {h["address"]: h for h in scan.parse(REPORT)}
-    assert hosts["192.0.2.21"]["ports"] == [
+    core = ("port", "proto", "state", "service", "product", "version")
+    assert [{k: p[k] for k in core} for p in hosts["192.0.2.21"]["ports"]] == [
         {"port": 80, "proto": "tcp", "state": "open", "service": "http",
          "product": "SimpleHTTPServer", "version": "0.6 Python 3.13.15"},
         {"port": 9100, "proto": "tcp", "state": "open", "service": "jetdirect", "product": "",

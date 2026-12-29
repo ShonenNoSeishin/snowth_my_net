@@ -95,6 +95,7 @@ writes waits for the state lock, up to `general.lock_wait`.
 
 | Command | What it does | Options |
 |---|---|---|
+| `services` | `scan`: find the services the hosts run (port scan, then the rules; `services.enabled`); `show`: list them; `label ADDRESS:PORT APPLICATION`: say which application one belongs to; `depend` / `undepend`: declare or remove a dependency between services | `--category`, `--kind` (`path` or `hub`), `--name`, `--force` (scan once though `services.enabled` is off), addresses |
 | `web` | serve the web interface | `--bind`, `--port`, `--trusted-proxy`, `--hash-password` (print the hash of a password, for an account whose password lives in a file) |
 | `web passwd` | set the password of a web account in place | the account, if there are several |
 | `oui-update` | refresh the vendor database from the IEEE | `--from-file` (CSV files fetched beforehand) |

@@ -1,0 +1,185 @@
+# How snowth_my_net names a service from what a port scan found. Written for this tool.
+#
+# Each rule may look at:
+#   ports     the port numbers it usually listens on (TCP unless "udp/161")
+#   nmap      nmap's names for the protocol (http, ssh, ms-sql-s…)
+#   protocol  true: nmap naming that protocol after a probe it answered is proof enough
+#   product   regular expressions on the product nmap read (case ignored)
+#   title     regular expressions on the title of the web page (case ignored)
+#   server    regular expressions on the Server header of the web page (case ignored)
+#   vendor    regular expressions on the vendor of the host's MAC address (case ignored)
+#
+# Confidence of a match:
+#   certain  the port answered in its own protocol and the rule says that is enough, or the
+#            product read on the port is the rule's own product
+#   high     the page title or the Server header is the rule's
+#   medium   the MAC vendor is the rule's, on one of its ports
+#   low      only the port number agrees
+# A more specific rule wins over a generic one at the same confidence (a Grafana page is
+# Grafana, not "a web server"). Add your own rules in a file named under services.definitions;
+# a rule with the id of a shipped one replaces it.
+version: 1
+definitions:
+  # ------------------------------------------------------------------ remote access
+  - {id: ssh, name: SSH, category: remote-access, ports: [22], nmap: [ssh], protocol: true}
+  - {id: telnet, name: Telnet, category: remote-access, ports: [23], nmap: [telnet], protocol: true}
+  - {id: rdp, name: Remote Desktop, category: remote-access, ports: [3389], nmap: [ms-wbt-server], protocol: true}
+  - {id: vnc, name: VNC, category: remote-access, ports: [5900, 5901], nmap: [vnc], protocol: true}
+  - {id: winrm, name: WinRM, category: remote-access, ports: [5985, 5986], nmap: [wsman], product: ["Microsoft HTTPAPI"]}
+  - {id: teamviewer, name: TeamViewer, category: remote-access, ports: [5938], nmap: [teamviewer], protocol: true}
+  - {id: anydesk, name: AnyDesk, category: remote-access, ports: [7070], product: [anydesk]}
+  - {id: guacamole, name: Apache Guacamole, category: remote-access, title: ["guacamole"]}
+  - {id: ipmi, name: IPMI / BMC, category: management, ports: ["udp/623"], nmap: [asf-rmcp], protocol: true}
+  - {id: idrac, name: Dell iDRAC, category: management, title: ["idrac", "integrated dell remote access"], product: ["idrac"]}
+  - {id: ilo, name: HPE iLO, category: management, title: ["\\bilo\\b", "integrated lights-out"], server: ["hp-ilo"], product: ["\\bilo\\b"]}
+  - {id: imm, name: Lenovo XClarity, category: management, title: ["xclarity", "integrated management module"]}
+  # ------------------------------------------------------------------ web
+  - {id: http, name: Web server, category: web, ports: [80, 8000, 8008, 8080, 8081, 8888], nmap: [http, http-alt, http-proxy], protocol: true}
+  - {id: https, name: Web server (TLS), category: web, ports: [443, 8443, 9443], nmap: [https, ssl/http, https-alt], protocol: true}
+  - {id: nginx, name: nginx, category: web, product: ["nginx"], server: ["^nginx"]}
+  - {id: apache, name: Apache httpd, category: web, product: ["apache httpd"], server: ["^apache"]}
+  - {id: iis, name: Microsoft IIS, category: web, product: ["microsoft iis"], server: ["microsoft-iis"]}
+  - {id: tomcat, name: Apache Tomcat, category: web, product: ["tomcat", "coyote"], title: ["apache tomcat"]}
+  - {id: lighttpd, name: lighttpd, category: web, product: ["lighttpd"], server: ["lighttpd"]}
+  - {id: caddy, name: Caddy, category: web, server: ["^caddy"], product: ["caddy"]}
+  - {id: traefik, name: Traefik, category: proxy, title: ["traefik"], product: ["traefik"]}
+  - {id: haproxy, name: HAProxy, category: proxy, product: ["haproxy"], title: ["haproxy"]}
+  - {id: squid, name: Squid proxy, category: proxy, ports: [3128], product: ["squid"], server: ["squid"]}
+  - {id: npm, name: Nginx Proxy Manager, category: proxy, title: ["nginx proxy manager"]}
+  - {id: wordpress, name: WordPress, category: application, title: ["wordpress"]}
+  - {id: nextcloud, name: Nextcloud, category: file-sharing, title: ["nextcloud"]}
+  - {id: gitlab, name: GitLab, category: devops, title: ["gitlab"]}
+  - {id: gitea, name: Gitea / Forgejo, category: devops, title: ["gitea", "forgejo"], ports: [3000]}
+  - {id: jenkins, name: Jenkins, category: devops, title: ["jenkins"], server: ["jetty"], product: ["jenkins"]}
+  - {id: sonarqube, name: SonarQube, category: devops, title: ["sonarqube"], ports: [9000]}
+  - {id: nexus, name: Sonatype Nexus, category: devops, title: ["nexus repository"], ports: [8081]}
+  - {id: harbor, name: Harbor registry, category: devops, title: ["harbor"]}
+  - {id: docker-registry, name: Container registry, category: devops, ports: [5000], product: ["docker registry"]}
+  - {id: jira, name: Jira, category: application, title: ["jira"]}
+  - {id: confluence, name: Confluence, category: application, title: ["confluence"]}
+  - {id: glpi, name: GLPI, category: application, title: ["glpi"]}
+  - {id: odoo, name: Odoo, category: application, title: ["odoo"], ports: [8069]}
+  - {id: phpmyadmin, name: phpMyAdmin, category: database, title: ["phpmyadmin"]}
+  - {id: roundcube, name: Roundcube webmail, category: mail, title: ["roundcube"]}
+  - {id: owa, name: Outlook Web Access, category: mail, title: ["outlook web app", "outlook"], server: ["microsoft-iis"]}
+  # ------------------------------------------------------------------ directory, names, time
+  - {id: dns, name: DNS, category: dns, ports: [53, "udp/53"], nmap: [domain], protocol: true}
+  - {id: dhcp, name: DHCP, category: dhcp, ports: ["udp/67"], nmap: [dhcps], protocol: true}
+  - {id: ntp, name: NTP, category: time, ports: ["udp/123"], nmap: [ntp], protocol: true}
+  - {id: ldap, name: LDAP, category: directory, ports: [389, 636, 3268, 3269], nmap: [ldap, ldapssl, globalcatLDAP, globalcatLDAPssl], protocol: true}
+  - {id: kerberos, name: Kerberos, category: directory, ports: [88, 464], nmap: [kerberos-sec, kerberos, kpasswd5], protocol: true}
+  - {id: active-directory, name: Active Directory, category: directory, product: ["microsoft windows active directory ldap"]}
+  - {id: freeipa, name: FreeIPA, category: directory, title: ["identity management", "freeipa"]}
+  - {id: radius, name: RADIUS, category: directory, ports: ["udp/1812", "udp/1813"], nmap: [radius], protocol: true}
+  - {id: pihole, name: Pi-hole, category: dns, title: ["pi-hole"]}
+  - {id: adguard, name: AdGuard Home, category: dns, title: ["adguard"]}
+  # ------------------------------------------------------------------ files and storage
+  - {id: smb, name: SMB file sharing, category: file-sharing, ports: [445, 139], nmap: [microsoft-ds, netbios-ssn], protocol: true}
+  - {id: nfs, name: NFS, category: file-sharing, ports: [2049], nmap: [nfs, nfs_acl], protocol: true}
+  - {id: ftp, name: FTP, category: file-sharing, ports: [21], nmap: [ftp], protocol: true}
+  - {id: sftp-tls, name: FTPS, category: file-sharing, ports: [990], nmap: [ftps], protocol: true}
+  - {id: rsync, name: rsync, category: backup, ports: [873], nmap: [rsync], protocol: true}
+  - {id: iscsi, name: iSCSI target, category: storage, ports: [3260], nmap: [iscsi], protocol: true}
+  - {id: webdav, name: WebDAV, category: file-sharing, product: ["webdav"]}
+  - {id: synology, name: Synology DSM, category: storage, ports: [5000, 5001], title: ["synology", "diskstation"], vendor: ["synology"]}
+  - {id: qnap, name: QNAP QTS, category: storage, ports: [8080, 443], title: ["qnap", "qts"], vendor: ["qnap"]}
+  - {id: truenas, name: TrueNAS, category: storage, title: ["truenas", "freenas"]}
+  - {id: minio, name: MinIO, category: storage, ports: [9000, 9001], server: ["minio"], title: ["minio"]}
+  - {id: veeam, name: Veeam Backup, category: backup, ports: [9392, 9401, 10005, 10006], product: ["veeam"]}
+  - {id: bacula, name: Bacula / Bareos, category: backup, ports: [9101, 9102, 9103]}
+  # ------------------------------------------------------------------ databases
+  - {id: mssql, name: Microsoft SQL Server, category: database, ports: [1433, 1434], nmap: [ms-sql-s, ms-sql-m], protocol: true}
+  - {id: mysql, name: MySQL / MariaDB, category: database, ports: [3306], nmap: [mysql], protocol: true}
+  - {id: postgresql, name: PostgreSQL, category: database, ports: [5432], nmap: [postgresql], protocol: true}
+  - {id: oracle, name: Oracle Database, category: database, ports: [1521], nmap: [oracle-tns, oracle], protocol: true}
+  - {id: mongodb, name: MongoDB, category: database, ports: [27017], nmap: [mongodb, mongod], protocol: true}
+  - {id: redis, name: Redis, category: database, ports: [6379], nmap: [redis], protocol: true}
+  - {id: memcached, name: Memcached, category: database, ports: [11211], nmap: [memcache], protocol: true}
+  - {id: elasticsearch, name: Elasticsearch / OpenSearch, category: database, ports: [9200, 9300], product: ["elasticsearch", "opensearch"]}
+  - {id: influxdb, name: InfluxDB, category: database, ports: [8086], product: ["influxdb"], server: ["influx"]}
+  - {id: cassandra, name: Cassandra, category: database, ports: [9042], nmap: [cassandra], protocol: true}
+  - {id: couchdb, name: CouchDB, category: database, ports: [5984], product: ["couchdb"], server: ["couchdb"]}
+  # ------------------------------------------------------------------ mail and messaging
+  - {id: smtp, name: SMTP, category: mail, ports: [25, 465, 587], nmap: [smtp, smtps, submission], protocol: true}
+  - {id: imap, name: IMAP, category: mail, ports: [143, 993], nmap: [imap, imaps], protocol: true}
+  - {id: pop3, name: POP3, category: mail, ports: [110, 995], nmap: [pop3, pop3s], protocol: true}
+  - {id: exchange, name: Microsoft Exchange, category: mail, product: ["microsoft exchange"], title: ["exchange"]}
+  - {id: mqtt, name: MQTT broker, category: messaging, ports: [1883, 8883], nmap: [mqtt], protocol: true}
+  - {id: amqp, name: RabbitMQ / AMQP, category: messaging, ports: [5672, 15672], nmap: [amqp], product: ["rabbitmq"], title: ["rabbitmq"]}
+  - {id: kafka, name: Kafka, category: messaging, ports: [9092]}
+  - {id: xmpp, name: XMPP, category: messaging, ports: [5222, 5269], nmap: [jabber, xmpp-client, xmpp-server], protocol: true}
+  # ------------------------------------------------------------------ voice and video
+  - {id: sip, name: SIP (VoIP), category: voip, ports: [5060, 5061, "udp/5060"], nmap: [sip, sip-tls], protocol: true}
+  - {id: 3cx, name: 3CX, category: voip, title: ["3cx"], ports: [5001, 5015]}
+  - {id: asterisk, name: Asterisk / FreePBX, category: voip, title: ["freepbx", "asterisk"], product: ["asterisk"]}
+  - {id: ip-phone, name: IP phone, category: voip, vendor: ["yealink", "polycom", "snom", "grandstream", "cisco spa", "mitel", "avaya"], ports: [80, 443]}
+  - {id: rtsp, name: RTSP video stream, category: camera, ports: [554, 8554], nmap: [rtsp], protocol: true}
+  - {id: camera, name: IP camera, category: camera, vendor: ["hikvision", "dahua", "axis comm", "hanwha", "vivotek", "uniview", "reolink", "amcrest"], ports: [80, 443, 554, 8000]}
+  - {id: nvr, name: Video recorder, category: camera, title: ["nvr", "dvr", "milestone", "blue iris"]}
+  # ------------------------------------------------------------------ printing
+  - {id: ipp, name: IPP printing, category: printer, ports: [631], nmap: [ipp], protocol: true}
+  - {id: jetdirect, name: Raw printing (JetDirect), category: printer, ports: [9100], nmap: [jetdirect]}
+  - {id: lpd, name: LPD printing, category: printer, ports: [515], nmap: [printer], protocol: true}
+  - {id: printer, name: Printer, category: printer, vendor: ["hewlett packard", "hp inc", "brother", "canon", "epson", "kyocera", "lexmark", "ricoh", "xerox", "konica", "sharp", "oki"], ports: [631, 9100, 515, 80, 443]}
+  # ------------------------------------------------------------------ virtualization
+  - {id: proxmox, name: Proxmox VE, category: hypervisor, ports: [8006], title: ["proxmox"], server: ["pve-api-daemon"]}
+  - {id: proxmox-backup, name: Proxmox Backup Server, category: backup, ports: [8007], title: ["proxmox backup"]}
+  - {id: esxi, name: VMware ESXi, category: hypervisor, ports: [902], product: ["vmware esxi", "vmware authentication daemon"], title: ["vmware esxi"]}
+  - {id: vcenter, name: VMware vCenter, category: hypervisor, title: ["vsphere", "vcenter"]}
+  - {id: hyperv, name: Hyper-V, category: hypervisor, ports: [2179], nmap: [vmrdp]}
+  - {id: xcp, name: XCP-ng / Xen Orchestra, category: hypervisor, title: ["xen orchestra", "xcp-ng", "xenserver"]}
+  - {id: docker-api, name: Docker API, category: container, ports: [2375, 2376], product: ["docker"]}
+  - {id: kubernetes, name: Kubernetes API, category: container, ports: [6443, 10250], product: ["kubernetes", "golang net/http"], title: ["kubernetes"]}
+  - {id: portainer, name: Portainer, category: container, ports: [9000, 9443], title: ["portainer"]}
+  # ------------------------------------------------------------------ monitoring and logs
+  - {id: snmp, name: SNMP agent, category: management, ports: ["udp/161"], nmap: [snmp], protocol: true}
+  - {id: syslog, name: Syslog, category: monitoring, ports: ["udp/514", 514, 6514], nmap: [syslog]}
+  - {id: grafana, name: Grafana, category: monitoring, ports: [3000], title: ["grafana"]}
+  - {id: prometheus, name: Prometheus, category: monitoring, ports: [9090], title: ["prometheus"]}
+  - {id: node-exporter, name: Prometheus exporter, category: monitoring, ports: [9100, 9182], title: ["node exporter", "windows exporter"]}
+  - {id: zabbix, name: Zabbix, category: monitoring, ports: [10050, 10051], nmap: [zabbix-agent, zabbix-trapper], title: ["zabbix"]}
+  - {id: nagios, name: Nagios / Icinga, category: monitoring, title: ["nagios", "icinga"], ports: [5665]}
+  - {id: librenms, name: LibreNMS, category: monitoring, title: ["librenms"]}
+  - {id: uptime-kuma, name: Uptime Kuma, category: monitoring, ports: [3001], title: ["uptime kuma"]}
+  - {id: kibana, name: Kibana / OpenSearch Dashboards, category: monitoring, ports: [5601], title: ["kibana", "opensearch dashboards"]}
+  - {id: graylog, name: Graylog, category: monitoring, ports: [9000, 12201], title: ["graylog"]}
+  - {id: seq, name: Seq, category: monitoring, ports: [5341], title: ["seq"]}
+  - {id: netdisco, name: Netdisco, category: monitoring, ports: [5000], title: ["netdisco"]}
+  - {id: snowth, name: snowth_my_net, category: monitoring, title: ["snowth_my_net"]}
+  # ------------------------------------------------------------------ network devices
+  - {id: unifi, name: UniFi controller, category: network-management, ports: [8443, 8080], title: ["unifi"], vendor: ["ubiquiti"]}
+  - {id: omada, name: Omada controller, category: network-management, title: ["omada"], vendor: ["tp-link"]}
+  - {id: fortigate, name: FortiGate, category: security, title: ["fortigate", "fortinet"], vendor: ["fortinet"], ports: [443, 541, 10443]}
+  - {id: pfsense, name: pfSense / OPNsense, category: security, title: ["pfsense", "opnsense"]}
+  - {id: sophos, name: Sophos firewall, category: security, title: ["sophos"], vendor: ["sophos"], ports: [4444]}
+  - {id: paloalto, name: Palo Alto firewall, category: security, title: ["globalprotect", "pan-os"], vendor: ["palo alto"]}
+  - {id: mikrotik, name: MikroTik RouterOS, category: network-device, ports: [8291, 8728, 8729], title: ["routeros", "mikrotik"], vendor: ["mikrotik", "routerboard"]}
+  - {id: cisco-web, name: Cisco device web UI, category: network-device, vendor: ["cisco"], server: ["cisco"], title: ["cisco"]}
+  - {id: aruba, name: Aruba / HPE network device, category: network-device, vendor: ["aruba", "hewlett packard enterprise"], title: ["aruba", "instant on"]}
+  - {id: wifi-ap, name: Wi-Fi access point, category: network-device, vendor: ["ubiquiti", "ruckus", "meraki", "aruba", "engenius", "cambium"], ports: [22, 80, 443]}
+  - {id: switch-web, name: Switch web UI, category: network-device, vendor: ["netgear", "d-link", "zyxel", "tp-link", "allied telesis", "extreme"], ports: [80, 443]}
+  - {id: ups, name: UPS / PDU, category: power, vendor: ["american power", "apc", "eaton", "riello", "socomec", "cyberpower", "vertiv", "liebert"], title: ["network management card", "ups"], ports: [80, 443, 161]}
+  # ------------------------------------------------------------------ VPN
+  - {id: openvpn, name: OpenVPN, category: vpn, ports: ["udp/1194", 1194], nmap: [openvpn], protocol: true}
+  - {id: ipsec, name: IPsec / IKE, category: vpn, ports: ["udp/500", "udp/4500"], nmap: [isakmp], protocol: true}
+  - {id: wireguard, name: WireGuard, category: vpn, ports: ["udp/51820"]}
+  - {id: pptp, name: PPTP, category: vpn, ports: [1723], nmap: [pptp], protocol: true}
+  # ------------------------------------------------------------------ Windows and services
+  - {id: msrpc, name: Microsoft RPC, category: system, ports: [135], nmap: [msrpc], protocol: true}
+  - {id: wsus, name: WSUS, category: system, ports: [8530, 8531]}
+  - {id: sccm, name: Configuration Manager, category: system, ports: [10123]}
+  - {id: rabbit-mgmt, name: Message queue console, category: messaging, title: ["rabbitmq management"]}
+  # ------------------------------------------------------------------ media and home
+  - {id: plex, name: Plex, category: media, ports: [32400], title: ["plex"], server: ["plex"]}
+  - {id: jellyfin, name: Jellyfin / Emby, category: media, ports: [8096, 8920], title: ["jellyfin", "emby"]}
+  - {id: home-assistant, name: Home Assistant, category: home-automation, ports: [8123], title: ["home assistant"]}
+  - {id: upnp, name: UPnP device, category: home-automation, ports: [1900, 49152], nmap: [upnp], protocol: true}
+  - {id: chromecast, name: Chromecast / Google Cast, category: media, ports: [8008, 8009], vendor: ["google"]}
+  # ------------------------------------------------------------------ industrial and building
+  - {id: modbus, name: Modbus TCP, category: industrial, ports: [502], nmap: [modbus, mbap], protocol: true}
+  - {id: s7, name: Siemens S7, category: industrial, ports: [102], nmap: [iso-tsap], vendor: ["siemens"]}
+  - {id: bacnet, name: BACnet, category: industrial, ports: ["udp/47808"], nmap: [bacnet], protocol: true}
+  - {id: enip, name: EtherNet/IP, category: industrial, ports: [44818, "udp/2222"], nmap: [EtherNetIP-1, EtherNet-IP-2], protocol: true}
+  - {id: opcua, name: OPC UA, category: industrial, ports: [4840], nmap: [opcua-tcp], protocol: true}
+  - {id: dnp3, name: DNP3, category: industrial, ports: [20000], nmap: [dnp3], protocol: true}
+  - {id: knx, name: KNX IP, category: industrial, ports: ["udp/3671"], nmap: [knx]}

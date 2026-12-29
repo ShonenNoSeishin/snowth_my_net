@@ -624,6 +624,76 @@ class Repo:
         return {row["address"]: {**dict(row), "ports": json.loads(row["ports"])}
                 for row in self.conn.execute(sql + " ORDER BY address", args)}
 
+    # ------------------------------------------------------------------ services
+
+    def save_services(self, matches: dict, now: int) -> None:
+        """Record what a scan named on each address: ``{address: [(port dict, Match)]}``.
+
+        A port found again keeps its ``first_seen``; one not found this time keeps its row and
+        its ``last_seen``, so that the page can say it is gone before it is forgotten.
+        """
+        rows = []
+        for address, found in matches.items():
+            for port, match in found:
+                rows.append((address, int(port["port"]), port.get("proto") or "tcp", match.rule,
+                             match.name, match.category, match.confidence,
+                             port.get("product") or "", port.get("version") or "",
+                             match.evidence, now, now))
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO services(address, port, proto, definition, name, category, "
+                "confidence, product, version, evidence, first_seen, last_seen) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(address, port, proto) DO UPDATE SET definition = "
+                "excluded.definition, name = excluded.name, category = excluded.category, "
+                "confidence = excluded.confidence, product = excluded.product, "
+                "version = excluded.version, evidence = excluded.evidence, "
+                "last_seen = excluded.last_seen", rows)
+
+    def services(self, address: str | None = None) -> list[sqlite3.Row]:
+        """Every service known, with the application a person gave it (``application``)."""
+        sql = ("SELECT s.*, COALESCE(l.application, '') AS application FROM services s "
+               "LEFT JOIN service_labels l ON l.address = s.address AND l.port = s.port "
+               "AND l.proto = s.proto")
+        args: tuple = ()
+        if address is not None:
+            sql, args = sql + " WHERE s.address = ?", (address,)
+        return self.conn.execute(sql + " ORDER BY s.address, s.port", args).fetchall()
+
+    def forget_services(self, older_than: int) -> int:
+        with self.conn:
+            return self.conn.execute("DELETE FROM services WHERE last_seen < ?",
+                                     (older_than,)).rowcount
+
+    def label_service(self, address: str, port: int, proto: str, application: str) -> None:
+        """Give a service an application (an empty one removes it)."""
+        with self.conn:
+            if application:
+                self.conn.execute(
+                    "INSERT INTO service_labels(address, port, proto, application) "
+                    "VALUES (?, ?, ?, ?) ON CONFLICT(address, port, proto) "
+                    "DO UPDATE SET application = excluded.application",
+                    (address, port, proto, application))
+            else:
+                self.conn.execute("DELETE FROM service_labels WHERE address = ? AND port = ? "
+                                  "AND proto = ?", (address, port, proto))
+
+    def dependencies(self) -> list[dict]:
+        return [{**dict(row), "members": json.loads(row["members"])} for row in
+                self.conn.execute("SELECT * FROM service_dependencies ORDER BY id")]
+
+    def add_dependency(self, kind: str, name: str, members: list[str], now: int) -> int:
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO service_dependencies(kind, name, members, created_at) "
+                "VALUES (?, ?, ?, ?)", (kind, name, json.dumps(members), now))
+        return int(cur.lastrowid)
+
+    def remove_dependency(self, dependency_id: int) -> bool:
+        with self.conn:
+            return self.conn.execute("DELETE FROM service_dependencies WHERE id = ?",
+                                     (dependency_id,)).rowcount > 0
+
     def forget_probes(self, only_misses: bool = False) -> int:
         with self.conn:
             if only_misses:

@@ -377,6 +377,40 @@ class NamesCfg:
 
 
 @dataclass
+class ServicesCfg:
+    """Finding the services the hosts run: a TCP port scan, then our own identification rules.
+
+    Off by default: it opens a connection to many ports of every address of the ranges, which an
+    IDS reads as reconnaissance. Only what ``discovery`` may query is scanned, at ``rate``
+    probes a second at most, and a run stops at ``max_duration``: what is left waits for the
+    next one.
+    """
+
+    enabled: bool = False
+    # known: the addresses the tool already knows (devices, and nodes seen in ARP) - quiet and
+    # quick; ranges: every address of `ranges` - finds hosts nothing else saw, slower, noisier
+    targets: Literal["known", "ranges"] = "known"
+    ranges: list[Network] = field(default_factory=list)   # empty: discovery.allowed
+    profile: Literal["quick", "common", "all"] = "common"
+    rate: int = 100                     # probes per second, the whole scan (nmap --max-rate)
+    http_probe: bool = True             # read the page title and Server header of web ports
+    max_duration: Duration = 3 * 3600   # a run stops there; the rest is scanned next time
+    stale_after: Duration = 14 * 86400  # a service not seen since: shown as gone, then purged
+    forget_after: Duration = 90 * 86400
+    definitions: list[str] = field(default_factory=list)  # more rule files, besides the shipped
+
+    def check(self) -> list[str]:
+        errs = _positive("services.rate", self.rate)
+        errs += _positive("services.max_duration", self.max_duration)
+        errs += _positive("services.stale_after", self.stale_after)
+        if self.forget_after < self.stale_after:
+            errs.append("services.forget_after must not be shorter than services.stale_after")
+        if self.rate > 5000:
+            errs.append("services.rate: more than 5000 probes a second floods a network")
+        return errs
+
+
+@dataclass
 class OuiCfg:
     file: str | None = None
     clean_names: bool = True
@@ -425,7 +459,7 @@ class MapCfg:
     endpoints: Literal["none", "grouped", "all"] = "none"
 
 
-ExportFile = Literal["devices", "nodes", "links", "ports", "snapshot", "map"]
+ExportFile = Literal["devices", "nodes", "links", "ports", "snapshot", "map", "services"]
 
 
 @dataclass
@@ -433,7 +467,8 @@ class ExportCfg:
     files: list[ExportFile] = field(
         default_factory=lambda: ["devices", "nodes", "links", "snapshot", "map"]
     )
-    allow_empty: list[Literal["devices", "nodes", "links", "ports"]] = field(default_factory=list)
+    allow_empty: list[Literal["devices", "nodes", "links", "ports", "services"]] = field(
+        default_factory=list)
     csv: CsvCfg = field(default_factory=CsvCfg)
     devices: DevicesExportCfg = field(default_factory=DevicesExportCfg)
     nodes: NodesExportCfg = field(default_factory=NodesExportCfg)
@@ -502,7 +537,7 @@ class PollCfg:
         return [] if "{id}" in self.url else ["poll.url must contain the {id} placeholder"]
 
 
-PushFile = Literal["devices", "nodes", "links", "ports", "snapshot"]
+PushFile = Literal["devices", "nodes", "links", "ports", "snapshot", "services"]
 
 
 @dataclass
@@ -551,6 +586,7 @@ class ScheduleCfg:
     collect: str | None = "*/10 * * * *"
     export_push: str | None = "0 11,18 * * *"
     names: str | None = None         # ask every node its own name (needs names.probe)
+    services: str | None = "0 2 * * *"  # the service scan, when services.enabled (02:00)
     timezone: str | None = None
     health_max_age: Duration | Literal["auto"] = "auto"
 
@@ -563,7 +599,7 @@ class ScheduleCfg:
                 zoneinfo.ZoneInfo(self.timezone)
             except (zoneinfo.ZoneInfoNotFoundError, ValueError):
                 errs.append(f"schedule.timezone: unknown time zone {self.timezone!r}")
-        for name in ("collect", "export_push", "names"):
+        for name in ("collect", "export_push", "names", "services"):
             expression = getattr(self, name)
             if expression:
                 try:
@@ -733,6 +769,7 @@ class Config:
     nodes: NodesCfg = field(default_factory=NodesCfg)
     dns: DnsCfg = field(default_factory=DnsCfg)
     names: NamesCfg = field(default_factory=NamesCfg)
+    services: ServicesCfg = field(default_factory=ServicesCfg)
     oui: OuiCfg = field(default_factory=OuiCfg)
     export: ExportCfg = field(default_factory=ExportCfg)
     push: PushCfg = field(default_factory=PushCfg)

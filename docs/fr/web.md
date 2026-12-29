@@ -27,6 +27,7 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | SNMP | quelles adresses sont interrogées, avec quel identifiant, et pourquoi l'une ne répond pas (un compte et son mot de passe redemandé) |
 | Liens | les liens physiques trouvés par LLDP/CDP, comme `links.csv` |
 | Topologie | les mêmes liens dessinés : équipements en boîtes, liens en traits, l'équipement le mieux connecté en haut |
+| Services | les services des hôtes, d'après les derniers scans de services : ce qu'est chacun, sa catégorie, le degré de certitude (survolez pour savoir pourquoi), l'application que vous lui donnez dans la cellule, première et dernière vue ; des vues pour ceux qui sont identifiés, les ports ouverts qu'aucune règle ne nomme, et ceux qui ont disparu (`services.enabled`) |
 | Inaccessibles | ce qui ne peut pas être interrogé en SNMP, quels voisins ne le sont pas, quels nœuds n'annoncent aucun nom — chacun avec ce qui a été essayé, pourquoi pas, et quoi tenter |
 | Collectes | les 50 dernières exécutions, leur état et le nombre d'équipements qui ont répondu |
 | Comptes | qui peut se connecter et avec quel rôle ; un admin y crée, réinitialise et supprime des comptes (son mot de passe redemandé) |

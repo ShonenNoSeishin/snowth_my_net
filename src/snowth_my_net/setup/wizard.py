@@ -219,6 +219,9 @@ class Wizard:
 {select("collect_minutes", "setup.collect", minutes, "10", "setup.collect_help")}
 {text_field("export_hours", "setup.export", "setup.export_help", "11,18")}
 {text_field("timezone", "setup.timezone", "setup.timezone_help", d.get("timezone", "UTC"))}
+{select("services", "setup.services", [("off", t("setup.services_off")),
+                                        ("on", t("setup.services_on"))], "off",
+        "setup.services_help")}
 </fieldset>
 <fieldset><legend>{esc(t("setup.access"))}</legend>
 {text_field("https_port", "setup.https_port", "setup.https_port_help", "8443",

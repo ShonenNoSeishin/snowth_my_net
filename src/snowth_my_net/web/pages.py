@@ -21,8 +21,8 @@ from snowth_my_net.snmp.target import split_host_port
 from snowth_my_net.state.repo import Repo
 from snowth_my_net.web.reasons import say
 
-DOWNLOADS = ("devices.csv", "nodes.csv", "links.csv", "ports.csv", "snapshot.json", "map.html",
-             "map.dot", "map.mmd")
+DOWNLOADS = ("devices.csv", "nodes.csv", "links.csv", "ports.csv", "services.csv",
+             "snapshot.json", "map.html", "map.dot", "map.mmd")
 BUNDLE = "snowth-export.zip"            # every file above that exists, in one download
 
 
@@ -444,3 +444,62 @@ def explain_lines(loaded: LoadedConfig, repo: Repo, now: int, query: str, t,
     if addresses is not None:
         addresses += [n.current_ip.ip for n in view.find(query) if n.current_ip]
     return explain(view, query, t)
+
+
+SERVICE_VIEWS = ("named", "unclaimed", "gone")
+CONFIDENCE_TONES = {"certain": "ok", "high": "ok", "medium": "warn", "low": "dim", "none": "dim"}
+
+
+def services(loaded: LoadedConfig, repo: Repo, now: int, t, view_name: str = "",
+             category: str = "", limit: int = 2000) -> Table:
+    """Every service found on the hosts: what it is, how sure, and since when."""
+    from snowth_my_net.services import report
+
+    devices, names = exported_devices(loaded, repo, now)
+    view = build_view(loaded, repo, now)
+    found = report.rows(loaded, repo, view, devices, names, now)
+    counts = {"named": sum(1 for r in found if r.rule and r.current),
+              "unclaimed": sum(1 for r in found if not r.rule and r.current),
+              "gone": sum(1 for r in found if not r.current)}
+    def shown(r) -> bool:
+        if category and r.category != category:
+            return False
+        if view_name == "gone":
+            return not r.current
+        if view_name == "named":
+            return r.current and bool(r.rule)
+        if view_name == "unclaimed":
+            return r.current and not r.rule
+        return r.current
+
+    chosen = [r for r in found if shown(r)]
+    rows = []
+    for r in chosen:
+        host = Cell(r.host, href="/node?mac=" + quote(r.mac, safe=":")) if r.mac else r.host
+        what = " ".join(x for x in (r.product, r.version) if x)
+        rows.append([r.address, host, Cell(str(r.port), note=r.proto), Cell(
+            r.name, title=r.evidence, tone="" if r.rule else "dim"),
+            Cell(t(f"svc.cat.{r.category}", default=r.category),
+                 href=f"/services?category={quote(r.category)}"),
+            Cell(t(f"svc.conf.{r.confidence}", default=r.confidence), title=r.evidence,
+                 tone=CONFIDENCE_TONES.get(r.confidence, "")),
+            what, Editable(f"{r.address}:{r.port}/{r.proto}", r.application, "application"),
+            When(r.first_seen), When(r.last_seen)])
+    columns = [(t("col.address"), "text"), (t("col.host"), "text"), (t("col.port"), "number"),
+               (t("col.service"), "text"), (t("col.category"), "text"),
+               (t("col.confidence"), "text"), (t("col.product"), "text"),
+               (t("col.application"), "text"), (t("col.first_seen"), "text"),
+               (t("col.seen"), "text")]
+    keys = ["ip", "host", "port", "service", "category", "confidence", "product", "application",
+            "first_seen", "seen"]
+    suffix = f"&category={quote(category)}" if category else ""
+    views = [(t("svc.view.current", count=counts["named"] + counts["unclaimed"]),
+              "/services" + (f"?category={quote(category)}" if category else ""),
+              not view_name)]
+    views += [(t(f"svc.view.{name}", count=counts[name]), f"/services?view={name}{suffix}",
+               view_name == name) for name in SERVICE_VIEWS]
+    empty = t("svc.off") if not loaded.cfg.services.enabled and not found else t("svc.none")
+    note = t("svc.category_note", category=t(f"svc.cat.{category}", default=category)) \
+        if category else ""
+    return Table(columns, rows[:limit], len(rows), empty,
+                 help_for(t, "services", columns, keys), keys, views, note)

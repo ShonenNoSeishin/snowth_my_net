@@ -117,12 +117,15 @@ class Page:
 
 NAV = (Page("/", "tab.devices"), Page("/ports", "tab.ports"), Page("/nodes", "tab.nodes"),
        Page("/links", "tab.links"), Page("/topology", "tab.topology"),
-       Page("/unreachable", "web.tab.unreachable"), Page("/runs", "tab.runs"),
+       Page("/unreachable", "web.tab.unreachable"), Page("/services", "web.tab.services"),
+       Page("/runs", "tab.runs"),
        Page("/files", "web.tab.files"), Page("/docs", "web.tab.docs"))
 SNMP_PAGE = Page("/snmp", "web.snmp.tab")
 ACCOUNTS_PAGE = Page("/accounts", "web.accounts.tab")
+APPLICATION_MAX = 64                       # an application label, as typed on the Services page
 LOCKED_PAGES = ("/snmp", "/accounts")      # the password again before they open
 FLASH_SECONDS = 300                        # a result not shown by then is dropped
+WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", *IMPORT_POSTS)   # operator and up
 
 
 class Site:
@@ -658,6 +661,16 @@ class Site:
                     self.runs_page(t, t("web.do.busy")))
         return HTTPStatus.SEE_OTHER, "/runs", b""
 
+    def services_page(self, query: dict, t) -> bytes:
+        view_name = (query.get("view") or [""])[0]
+        view_name = view_name if view_name in pages.SERVICE_VIEWS else ""
+        category = (query.get("category") or [""])[0][:32]
+        with closing(self.state()) as repo:
+            table = pages.services(self.loaded, repo, self.clock.now(), t, view_name, category,
+                                   self.loaded.cfg.web.node_limit)
+            subtitle = pages.summary(self.loaded, repo, self.clock.now(), t)
+        return self.table_page("/services", t("web.tab.services"), table, subtitle, "", t, 0)
+
     def runs_page(self, t=None, message: str = "") -> bytes:
         t = t or self.t
         with closing(self.state()) as repo:
@@ -1183,6 +1196,19 @@ class Site:
         addresses: list[str] = []
         with closing(self.state()) as repo:
             lines = pages.explain_lines(self.loaded, repo, self.clock.now(), mac, t, addresses)
+            found = [r for address in addresses[:1] for r in repo.services(address)]
+        stale = self.clock.now() - self.loaded.cfg.services.stale_after
+        services = ""
+        gone = t("svc.gone")
+        if found:
+            items = "".join(
+                f'<li><code>{r["port"]}/{esc(r["proto"])}</code> {esc(r["name"])}'
+                f' <span class="note">{esc(t("svc.cat." + r["category"], default=r["category"]))}'
+                f' · {esc(t("svc.conf." + r["confidence"], default=r["confidence"]))}'
+                f'{" · " + esc(r["application"]) if r["application"] else ""}'
+                f'{" · " + esc(gone) if r["last_seen"] < stale else ""}'
+                f"</span></li>" for r in found)
+            services = (f'<h2>{esc(t("web.tab.services"))}</h2><ul class="services">{items}</ul>')
         scan = ""
         if self.scannable and addresses and not scanpage.refusal(self.loaded.cfg, addresses[0]):
             scan = (f'<p><a href="/scan?address={quote(addresses[0], safe=":")}">'
@@ -1190,7 +1216,7 @@ class Site:
         rendered = "\n".join(
             f'<span class="{kind}">{esc(text)}</span>' if text else "" for text, kind in lines)
         body = (f'<p><a class="back" href="/nodes">← {esc(t("web.back"))}</a></p>'
-                f'{self.name_form(mac, t, message)}{scan}'
+                f'{self.name_form(mac, t, message)}{scan}{services}'
                 f'<pre class="explain">{rendered}</pre>')
         return self.shell("/nodes", t("web.node_title", mac=mac), body, t=t)
 
@@ -1200,11 +1226,13 @@ class Site:
         A real form, so that it works with no script at all; app.js sends it without reloading.
         """
         label = esc(t(f"web.{cell.field}.title"))
-        return (f'<form class="cell" method="post" action="/name">'
+        action = "/service-label" if cell.field == "application" else "/name"
+        size = APPLICATION_MAX if cell.field == "application" else MAX_LENGTH[cell.field]
+        return (f'<form class="cell" method="post" action="{action}">'
                 f'<input type="hidden" name="mac" value="{esc(cell.key)}">'
                 f'<input type="hidden" name="field" value="{esc(cell.field)}">'
                 f'<input name="name" value="{esc(cell.text)}" placeholder="＋" '
-                f'maxlength="{MAX_LENGTH[cell.field]}" '
+                f'maxlength="{size}" '
                 f'aria-label="{label}" title="{label}" autocomplete="off"></form>')
 
     def name_form(self, mac: str, t, message: str = "") -> str:
@@ -1249,6 +1277,35 @@ class Site:
             return HTTPStatus.OK, JSON, json.dumps({"mac": stored, "name": given,
                                                     "field": field}).encode()
         return HTTPStatus.SEE_OTHER, "/node?mac=" + quote(stored, safe=":"), b""
+
+    def label_service(self, key: str, application: str, user: str, t=None,
+                      as_json: bool = False) -> tuple[int, str, bytes]:
+        """POST /service-label: the application a service belongs to, said by a person."""
+        t = t or self.t
+        address, _, rest = key.rpartition(":")
+        port, _, proto = rest.partition("/")
+        application = " ".join(application.split())[:APPLICATION_MAX]
+        try:
+            ip_address(address)
+            valid = port.isdigit() and 0 < int(port) < 65536 and proto in ("tcp", "udp")
+        except ValueError:
+            valid = False
+        if not valid or not application.isprintable():
+            if as_json:
+                return HTTPStatus.BAD_REQUEST, JSON, json.dumps(
+                    {"error": t("svc.bad_label")}).encode()
+            return HTTPStatus.BAD_REQUEST, "text/plain; charset=utf-8", b"bad service\n"
+        try:
+            with self._state_lock("label"), closing(self.state_rw()) as repo:
+                repo.label_service(address, int(port), proto, application)
+        except LockBusy:
+            if as_json:
+                return HTTPStatus.CONFLICT, JSON, json.dumps({"error": t("web.do.busy")}).encode()
+            return HTTPStatus.CONFLICT, "text/plain; charset=utf-8", b"busy\n"
+        log.info("service %s labelled %r by %s", key, application, user or "?")
+        if as_json:
+            return HTTPStatus.OK, JSON, json.dumps({"name": application}).encode()
+        return HTTPStatus.SEE_OTHER, "/services", b""
 
     # ------------------------------------------------------------ ports and topology
 
@@ -1412,6 +1469,8 @@ class Site:
                     self.shell("/docs", t("web.tab.docs"), doctext.render(t.lang), t=t))
         if path == "/runs":
             return HTTPStatus.OK, html_type, self.runs_page(t)
+        if path == "/services":
+            return HTTPStatus.OK, html_type, self.services_page(query, t)
         if path == "/ports":
             return self.ports_page(query, t)
         if path == "/topology":
@@ -1701,7 +1760,8 @@ class Handler(BaseHTTPRequestHandler):
         token = parse_cookie(self.headers.get("Cookie"))
         site.serving(site.sessions.user_of(token) if site.guarded else None)
         if parsed.path not in ("/login", "/logout", "/password", "/name", "/action",
-                               "/snmp", "/confirm", "/accounts", "/scan", *IMPORT_POSTS):
+                               "/snmp", "/confirm", "/accounts", "/scan", "/service-label",
+                               *IMPORT_POSTS):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if parsed.path in ("/snmp", "/confirm", "/accounts"):
@@ -1710,7 +1770,7 @@ class Handler(BaseHTTPRequestHandler):
         if not site.guarded:                   # no account: read-only, nothing is accepted
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        if parsed.path in ("/name", "/action", "/scan", *IMPORT_POSTS) and (
+        if parsed.path in WRITE_POSTS and (
                 site.sessions.user_of(token) is None):
             site.log_refusal(token, parsed.path)
             if "application/json" in (self.headers.get("Accept") or ""):
@@ -1719,11 +1779,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.finish_response(HTTPStatus.SEE_OTHER, "/login", b"")
             return
-        if parsed.path in ("/name", "/action", "/scan", *IMPORT_POSTS) and site.must_change(
+        if parsed.path in WRITE_POSTS and site.must_change(
                 site.sessions.user_of(token)):
             self.finish_response(HTTPStatus.SEE_OTHER, "/password", b"")   # as the pages do
             return
-        if parsed.path in ("/name", "/action", "/scan", *IMPORT_POSTS) and not site.writable:
+        if parsed.path in WRITE_POSTS and not site.writable:
             log.warning("refused %s to %r: role %s", parsed.path,
                         site.sessions.user_of(token), site.role() or "none")
             self.send_error(HTTPStatus.FORBIDDEN, "your role does not allow this")
@@ -1744,6 +1804,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/scan":
             status, where, body = site.start_scan(form, site.sessions.user_of(token) or "", lang)
+            self.finish_response(status, where, body)
+            return
+        if parsed.path == "/service-label":
+            wants_json = "application/json" in (self.headers.get("Accept") or "")
+            status, where, body = site.label_service((form.get("mac") or [""])[0],
+                                                     (form.get("name") or [""])[0],
+                                                     site.sessions.user_of(token) or "", lang,
+                                                     wants_json)
             self.finish_response(status, where, body)
             return
         if parsed.path == "/name":

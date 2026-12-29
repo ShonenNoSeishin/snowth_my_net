@@ -13,6 +13,7 @@ importer without importing the past. The column-by-column reference is in
 | `nodes.csv` | one row per MAC address and position | an importer, as hosts and where they are |
 | `links.csv` | one row per physical link | a mapping tool |
 | `ports.csv` | one row per port, with its neighbour (off by default: list `ports` in `export.files`) | an importer that models ports |
+| `services.csv` | one row per open port of a host: the service, its category, how sure, the application you gave it, first and last seen (only with `services.enabled`) | an importer, as services or applications |
 | `snapshot.json` | everything, with a versioned schema and the reasons behind each value | scripts |
 | `map.html`, `map.dot`, `map.mmd` | an interactive page that works offline, Graphviz, Mermaid | people |
 

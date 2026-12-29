@@ -28,7 +28,7 @@ from snowth_my_net.state.repo import DAY, Repo
 log = get_logger("export")
 
 # Outputs implemented so far; the others arrive with their phase.
-IMPLEMENTED = {"devices", "nodes", "links", "ports", "snapshot", "map"}
+IMPLEMENTED = {"devices", "nodes", "links", "ports", "snapshot", "map", "services"}
 
 
 @dataclass
@@ -168,6 +168,18 @@ def ports_csv(loaded: LoadedConfig, repo: Repo, views: ViewCache, devices: list)
                       cfg.export.csv.formula_safe)
 
 
+def services_csv(loaded: LoadedConfig, repo: Repo, views: ViewCache, devices: list,
+                 names: dict, now: int) -> bytes:
+    from snowth_my_net.services import report
+
+    cfg = loaded.cfg
+    rows = report.csv_rows(report.rows(loaded, repo, views.get(), devices, names, now))
+    if not rows and "services" not in cfg.export.allow_empty:
+        raise EmptyExport("services.csv would have no data row")
+    return render_csv(report.SERVICES_HEADER, rows, cfg.export.csv.line_terminator,
+                      cfg.export.csv.formula_safe)
+
+
 def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
            only: list[str] | None = None, ptr_lookup=None) -> ExportResult:
     from snowth_my_net.export import maps
@@ -179,7 +191,11 @@ def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
     now = clock.now()
     devices, names = exported_devices(loaded, repo, now)
     views = ViewCache(loaded, repo, now, ptr_lookup)
-    for name in only or cfg.export.files:
+    wanted = list(only or cfg.export.files)
+    # The service scan adds its file to the usual ones; the others never change shape for it.
+    if only is None and cfg.services.enabled and "services" not in wanted:
+        wanted.append("services")
+    for name in wanted:
         if name not in IMPLEMENTED:
             result.pending.append(name)
             continue
@@ -198,8 +214,17 @@ def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
                 outputs.append((out_dir / "links.csv", links_csv(loaded, views)))
             elif name == "ports":
                 outputs.append((out_dir / "ports.csv", ports_csv(loaded, repo, views, devices)))
+            elif name == "services":
+                outputs.append((out_dir / "services.csv", services_csv(
+                    loaded, repo, views, devices, names, now)))
             elif name == "snapshot":
                 snapshot = build_snapshot(loaded, repo, views.get(), devices, now)
+                if cfg.services.enabled:                   # absent otherwise: same shape as before
+                    from snowth_my_net.services import report
+
+                    snapshot.update(report.snapshot(
+                        report.rows(loaded, repo, views.get(), devices, names, now),
+                        repo.dependencies()))
                 outputs.append((out_dir / "snapshot.json", (json.dumps(
                     snapshot, indent=2, ensure_ascii=False) + "\n").encode("utf-8")))
             elif name == "map":

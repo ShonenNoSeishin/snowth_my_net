@@ -1432,6 +1432,167 @@ def _dns_check(loaded: LoadedConfig, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_services(args: argparse.Namespace) -> int:
+    """Find, show and describe the services the hosts run (see services/run.py)."""
+    loaded = load(args)
+    if args.action == "scan":
+        return _services_scan(loaded, args)
+    if args.action in ("label", "depend", "undepend"):
+        return _services_edit(loaded, args)
+    now = Clock().now()
+    conn = open_db(loaded.paths.state_file, readonly=True)
+    try:
+        repo = Repo(conn)
+        rows = [r for r in repo.services() if (not args.items or r["address"] in args.items)
+                and (not args.category or r["category"] == args.category)]
+        dependencies = repo.dependencies()
+    finally:
+        conn.close()
+    stale = now - loaded.cfg.services.stale_after
+    if args.json:
+        out_json({"services": [{**dict(r), "stale": r["last_seen"] < stale} for r in rows],
+                  "dependencies": dependencies})
+        return EXIT_OK
+    if not rows:
+        out("no service known yet: run 'services scan' (services.enabled for a schedule)")
+    for r in rows:
+        what = " ".join(x for x in (r["product"], r["version"]) if x)
+        gone = "  (not seen lately)" if r["last_seen"] < stale else ""
+        app = f"  [{r['application']}]" if r["application"] else ""
+        out(f"{r['address']:<16} {r['port']:>5}/{r['proto']:<3} {r['name']:<28} "
+            f"{r['category']:<18} {r['confidence']:<8} {what}{app}{gone}")
+    for d in dependencies:
+        joiner = " -> " if d["kind"] == "path" else " <- "
+        out(f"dependency #{d['id']} {d['name'] or d['kind']}: {joiner.join(d['members'])}")
+    return EXIT_OK
+
+
+def _service_key(text: str) -> tuple[str, int, str]:
+    """``192.0.2.10:443`` or ``192.0.2.10:161/udp`` -> (address, port, proto)."""
+    import ipaddress
+
+    proto = "tcp"
+    if text.endswith(("/tcp", "/udp")):
+        text, proto = text[:-4], text[-3:]
+    address, _, port = text.rpartition(":")
+    address = address.strip("[]")
+    try:
+        ipaddress.ip_address(address)
+    except ValueError:
+        raise ManualError(f"{text!r}: expected ADDRESS:PORT, e.g. 192.0.2.10:443") from None
+    if not port.isdigit() or not 0 < int(port) < 65536:
+        raise ManualError(f"{text!r}: the port must be 1 to 65535")
+    return address, int(port), proto
+
+
+def _services_edit(loaded: LoadedConfig, args: argparse.Namespace) -> int:
+    now = Clock().now()
+    with Locked(loaded, f"services {args.action}", loaded.cfg.general.lock_wait.default):
+        conn = open_db(loaded.paths.state_file)
+        try:
+            repo = Repo(conn)
+            if args.action == "label":
+                if len(args.items) != 2:
+                    raise ManualError("label needs ADDRESS:PORT and an application name")
+                address, port, proto = _service_key(args.items[0])
+                application = args.items[1].strip()
+                if len(application) > 64 or not application.isprintable():
+                    raise ManualError("an application name is 64 printable characters at most")
+                repo.label_service(address, port, proto, application)
+                out(f"{address}:{port}/{proto}: " + (application or "no application"))
+            elif args.action == "depend":
+                if len(args.items) < 2:
+                    raise ManualError("a dependency needs two services at least")
+                members = []
+                for item in args.items:
+                    address, port, proto = _service_key(item)
+                    members.append(f"{address}:{port}/{proto}")
+                number = repo.add_dependency(args.kind, args.name.strip()[:64], members, now)
+                out(f"dependency #{number} recorded")
+            else:
+                if len(args.items) != 1 or not args.items[0].isdigit():
+                    raise ManualError("undepend needs the number shown by 'services show'")
+                if not repo.remove_dependency(int(args.items[0])):
+                    raise ManualError(f"no dependency #{args.items[0]}")
+                out(f"dependency #{args.items[0]} removed")
+        finally:
+            conn.close()
+    return EXIT_OK
+
+
+def _services_scan(loaded: LoadedConfig, args: argparse.Namespace) -> int:
+    """Scan, a batch at a time; the state lock is held only to read and to write a batch."""
+    from snowth_my_net.enrich import scan
+    from snowth_my_net.merge.view import build_view
+    from snowth_my_net.services import run as services_run
+    from snowth_my_net.services.identify import DefinitionError
+
+    cfg = loaded.cfg.services
+    if not cfg.enabled and not args.force:
+        raise ManualError("services.enabled is false: the service scan is off (it opens "
+                          "connections to many ports of every host). Turn it on, or add "
+                          "--force for one run.")
+    now = Clock().now()
+    with Locked(loaded, "services scan", loaded.cfg.general.lock_wait.default):
+        conn = open_db(loaded.paths.state_file)
+        try:
+            repo = Repo(conn)
+            view = build_view(loaded, repo, now)
+            vendors = {n.current_ip.ip: view.vendor(n) for n in view.nodes
+                       if n.current_ip and view.vendor(n)}
+            known = sorted({*vendors, *(n.current_ip.ip for n in view.nodes if n.current_ip),
+                            *(split_host_port(d["mgmt_address"])[0] for d in repo.devices())})
+            run_id = repo.start_run("services", now)
+        finally:
+            conn.close()
+
+    def save(results: list[dict], matches: dict) -> None:
+        with Locked(loaded, "services scan", loaded.cfg.general.lock_wait.default):
+            batch = open_db(loaded.paths.state_file)
+            try:
+                writer = Repo(batch)
+                stamp = Clock().now()
+                writer.save_scans(results, stamp)
+                writer.save_services(matches, stamp)
+            finally:
+                batch.close()
+
+    try:
+        outcome = services_run.run(loaded, known, vendors, save)
+        status = "ok" if outcome.remaining == 0 else "partial"
+    except (scan.ScanError, DefinitionError) as exc:
+        outcome, status = services_run.Outcome(), "failed"
+        error = str(exc)
+    else:
+        error = ""
+    with Locked(loaded, "services scan", loaded.cfg.general.lock_wait.default):
+        conn = open_db(loaded.paths.state_file)
+        try:
+            repo = Repo(conn)
+            end = Clock().now()
+            forgotten = repo.forget_services(end - cfg.forget_after)
+            stats = {**dataclasses.asdict(outcome), "forgotten": forgotten}
+            if error:
+                stats["error"] = error
+            repo.finish_run(run_id, status, end, stats)
+        finally:
+            conn.close()
+    if error:
+        raise ManualError(error)
+    payload = {**dataclasses.asdict(outcome), "forgotten": forgotten, "status": status}
+    log.info("services scan: %s address(es) scanned, %s up, %s service(s) named, %s unclaimed "
+             "port(s)%s", outcome.scanned, outcome.up, outcome.services, outcome.unclaimed,
+             f", {outcome.remaining} left for the next run" if outcome.remaining else "")
+    if args.json:
+        out_json(payload)
+    else:
+        out(f"{outcome.scanned} address(es) scanned, {outcome.up} answered: "
+            f"{outcome.services} service(s) named, {outcome.unclaimed} open port(s) unclaimed"
+            + (f"; {outcome.remaining} address(es) left for the next run" if outcome.remaining
+               else "") + ".")
+    return EXIT_OK if status == "ok" else EXIT_PARTIAL
+
+
 def cmd_names(args: argparse.Namespace) -> int:
     """Ask every node its own name now, for the protocols ``names.probe`` lists.
 
@@ -1913,6 +2074,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--misses-only", action="store_true",
                    help="flush: keep the names already found, ask again only for the rest")
     p.set_defaults(func=cmd_dns)
+
+    p = sub.add_parser("services", parents=[common],
+                       help="the services the hosts run: scan (services.enabled), show, "
+                            "label, depend")
+    p.add_argument("action", choices=["scan", "show", "label", "depend", "undepend"])
+    p.add_argument("items", nargs="*",
+                   help="show: addresses; label: ADDRESS:PORT[/udp] APPLICATION ('' removes); "
+                        "depend: ADDRESS:PORT… (in order); undepend: the dependency number")
+    p.add_argument("--category", help="show: only this category (web, database, printer…)")
+    p.add_argument("--kind", choices=["path", "hub"], default="path",
+                   help="depend: path (each calls the next) or hub (the first serves the "
+                        "others)")
+    p.add_argument("--name", default="", help="depend: what the dependency is called")
+    p.add_argument("--force", action="store_true",
+                   help="scan: even when services.enabled is false (one run, by hand)")
+    p.set_defaults(func=cmd_services)
 
     p = sub.add_parser("names", parents=[common],
                        help="ask every node its own name (NetBIOS, LLMNR, mDNS: names.probe)")

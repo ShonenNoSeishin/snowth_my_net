@@ -201,6 +201,28 @@ nom qu'un hôte annonce sur lui-même est une preuve plus faible qu'un nom déte
 Une réponse NetBIOS annonce aussi l'adresse de l'adaptateur : quand elle contredit la MAC de la
 ligne à nommer, la réponse vient d'autre chose et le nom est écarté.
 
+## `services`
+
+Quels services tournent sur les hôtes : un scan de ports TCP (nmap, sans privilège), puis les
+règles de l'outil nomment chaque port ouvert — SSH, une page Grafana, une imprimante, une base
+de données — avec le degré de certitude. Désactivé par défaut : il ouvre des connexions vers de
+nombreux ports de chaque hôte, ce qu'un IDS lit comme une reconnaissance. Seul ce que
+`discovery` peut interroger est scanné, à débit plafonné, la nuit (`schedule.services`), un peu
+à la fois.
+
+| Clé | Défaut | Description |
+|---|---|---|
+| `services.enabled` | `false` | Planifie le scan, remplit la page Services, ajoute `services.csv` aux exports. |
+| `services.targets` | `known` | `known` : les adresses que l'outil connaît déjà (équipements interrogés, nœuds vus en ARP) — discret et rapide. `ranges` : chaque adresse de `services.ranges` — trouve des hôtes que rien d'autre n'a vus, plus lent et plus bruyant. |
+| `services.ranges` | `[]` | Pour `targets: ranges` ; vide : `discovery.allowed`. Un /16 au plus par passage. |
+| `services.profile` | `common` | `quick` (100 ports), `common` (1000 ports, versions), `all` (65535 ports, versions). |
+| `services.rate` | `100` | Sondes par seconde pour tout le scan, au plus (`nmap --max-rate`). |
+| `services.http_probe` | `true` | Lire le titre et l'en-tête Server des pages web trouvées : ils nomment l'application derrière un proxy. |
+| `services.max_duration` | `10800` | Un passage s'arrête là et le suivant reprend où il s'est arrêté. |
+| `services.stale_after` | `1209600` | Un service qu'aucun scan n'a revu depuis est montré comme disparu (14 jours). |
+| `services.forget_after` | `7776000` | … puis oublié (90 jours). |
+| `services.definitions` | `[]` | D'autres fichiers de règles (YAML, relatifs à la configuration) ; une règle qui porte l'id d'une règle livrée la remplace. Format : `src/snowth_my_net/services/definitions.yml`. |
+
 ## `oui`
 
 | Clé | Défaut | Description |
@@ -213,7 +235,7 @@ ligne à nommer, la réponse vient d'autre chose et le nom est écarté.
 
 | Clé | Défaut | Description |
 |---|---|---|
-| `export.files` | tous sauf `ports` | `devices`, `nodes`, `links`, `ports`, `snapshot`, `map`. `ports` (`ports.csv`, une ligne par port) n'est écrit que s'il est listé. |
+| `export.files` | tous sauf `ports` | `devices`, `nodes`, `links`, `ports`, `snapshot`, `map`, `services`. `ports` (`ports.csv`, une ligne par port) n'est écrit que s'il est listé ; `services` (`services.csv`) dès que `services.enabled`. |
 | `export.allow_empty` | `[]` | Fichiers CSV autorisés à n'avoir aucune ligne de données. Sinon un CSV vide n'écrase pas le précédent, n'est pas poussé, et la commande sort avec le code 1. |
 | `export.csv.line_terminator` | `crlf` | `crlf` (RFC 4180) ou `lf`. |
 | `export.csv.formula_safe` | `true` | Une cellule de texte qui commence par `=`, `+`, `-` ou `@` (un nom annoncé par un hôte) reçoit une apostrophe devant, pour qu'un tableur ne l'exécute jamais. `false` pour un importeur qui ne la supporte pas. |
@@ -267,6 +289,7 @@ l'hôte, le planificateur du conteneur au démarrage.
 |---|---|---|
 | `schedule.collect` | `*/10 * * * *` | Fréquent : les pare-feu font expirer les entrées ARP en quelques minutes, et l'état accumule les observations entre deux exports. `null` le désactive. |
 | `schedule.export_push` | `0 11,18 * * *` | `run --no-collect` (export, puis push s'il existe des cibles). |
+| `schedule.services` | `0 2 * * *` | `services scan`, quand `services.enabled`. |
 | `schedule.names` | aucune | `names ask` : demander son nom à chaque nœud, réponses mises en cache. Demande `names.probe` ; sans lui rien n'est planifié et `check` le dit. |
 | `schedule.timezone` | fuseau du processus | Sert uniquement à interpréter la planification (`CRON_TZ`) ; toutes les sorties sont en UTC. |
 | `schedule.health_max_age` | `auto` | Âge admis de la dernière collecte réussie pour `health` ; `auto` = deux fois le plus long intervalle de `schedule.collect`. |

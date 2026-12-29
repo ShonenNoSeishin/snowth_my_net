@@ -14,6 +14,7 @@ configuration](config.md).
 | `nodes.csv` | une ligne par adresse MAC et par position | un importateur, comme hôtes et leur emplacement |
 | `links.csv` | une ligne par lien physique | un outil de cartographie |
 | `ports.csv` | une ligne par port, avec son voisin (désactivé par défaut : listez `ports` dans `export.files`) | un importeur qui modélise les ports |
+| `services.csv` | une ligne par port ouvert d'un hôte : le service, sa catégorie, le degré de certitude, l'application que vous lui avez donnée, première et dernière vue (seulement avec `services.enabled`) | un importeur, comme services ou applications |
 | `snapshot.json` | tout, avec un schéma versionné et les raisons derrière chaque valeur | des scripts |
 | `map.html`, `map.dot`, `map.mmd` | une page interactive qui marche hors ligne, Graphviz, Mermaid | des personnes |
 

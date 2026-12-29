@@ -598,6 +598,15 @@ WEB = {
     "setup.timezone_help": ("e.g. Europe/Brussels; the files themselves stay in UTC.",
                             "Par exemple Europe/Brussels ; les fichiers eux-mêmes restent en "
                             "UTC."),
+    "setup.services": ("Service scan", "Scan de services"),
+    "setup.services_off": ("off", "désactivé"),
+    "setup.services_on": ("every night at 02:00", "chaque nuit à 02:00"),
+    "setup.services_help": (
+        "Finds the services the hosts run (web, databases, printers, cameras…) by connecting to "
+        "their ports: an IDS may notice it. Only the addresses already known, at a limited rate.",
+        "Trouve les services des hôtes (web, bases de données, imprimantes, caméras…) en se "
+        "connectant à leurs ports : un IDS peut le remarquer. Seulement les adresses déjà "
+        "connues, à débit limité."),
     "setup.access": ("Access to the interface", "Accès à l'interface"),
     "setup.https_port": ("HTTPS port", "Port HTTPS"),
     "setup.https_port_help": ("The address people open: https://<this host>:<port>.",
@@ -654,6 +663,98 @@ WEB = {
     "setup.err.same_port": ("Must differ from the HTTPS port.", "Doit différer du port HTTPS."),
     "setup.err.timezone": ("A zone such as Europe/Brussels or UTC.",
                            "Un fuseau comme Europe/Brussels ou UTC."),
+    "svc.cat.application": ("application", "application"),
+    "svc.cat.backup": ("backup", "sauvegarde"),
+    "svc.cat.camera": ("camera", "caméra"),
+    "svc.cat.container": ("containers", "conteneurs"),
+    "svc.cat.database": ("database", "base de données"),
+    "svc.cat.devops": ("development", "développement"),
+    "svc.cat.dhcp": ("DHCP", "DHCP"),
+    "svc.cat.directory": ("directory", "annuaire"),
+    "svc.cat.dns": ("DNS", "DNS"),
+    "svc.cat.file-sharing": ("file sharing", "partage de fichiers"),
+    "svc.cat.home-automation": ("home automation", "domotique"),
+    "svc.cat.hypervisor": ("hypervisor", "hyperviseur"),
+    "svc.cat.industrial": ("industrial", "industriel"),
+    "svc.cat.mail": ("mail", "messagerie"),
+    "svc.cat.management": ("management", "administration"),
+    "svc.cat.media": ("media", "multimédia"),
+    "svc.cat.messaging": ("messaging", "files de messages"),
+    "svc.cat.monitoring": ("monitoring", "supervision"),
+    "svc.cat.network-device": ("network device", "équipement réseau"),
+    "svc.cat.network-management": ("network management", "gestion réseau"),
+    "svc.cat.power": ("power", "énergie"),
+    "svc.cat.printer": ("printing", "impression"),
+    "svc.cat.proxy": ("proxy", "proxy"),
+    "svc.cat.remote-access": ("remote access", "accès distant"),
+    "svc.cat.security": ("security", "sécurité"),
+    "svc.cat.storage": ("storage", "stockage"),
+    "svc.cat.system": ("system", "système"),
+    "svc.cat.time": ("time", "heure"),
+    "svc.cat.voip": ("telephony", "téléphonie"),
+    "svc.cat.vpn": ("VPN", "VPN"),
+    "svc.cat.web": ("web", "web"),
+    "svc.cat.unknown": ("unidentified", "non identifié"),
+    "svc.conf.certain": ("certain", "certain"),
+    "svc.conf.high": ("high", "élevée"),
+    "svc.conf.medium": ("medium", "moyenne"),
+    "svc.conf.low": ("low", "faible"),
+    "svc.conf.none": ("none", "aucune"),
+    "svc.view.current": ("Seen lately ({count})", "Vus récemment ({count})"),
+    "svc.view.named": ("Identified ({count})", "Identifiés ({count})"),
+    "svc.view.unclaimed": ("Not identified ({count})", "Non identifiés ({count})"),
+    "svc.view.gone": ("Gone ({count})", "Disparus ({count})"),
+    "svc.off": (
+        "The service scan is off. Turn on services.enabled (or tick it in the setup form) to "
+        "find the services the hosts run; it scans at night, a little at a time, only inside "
+        "discovery.allowed.",
+        "Le scan de services est désactivé. Activez services.enabled (ou cochez-le dans le "
+        "formulaire d'installation) pour trouver les services des hôtes ; il scanne la nuit, "
+        "un peu à la fois, uniquement dans discovery.allowed."),
+    "svc.none": ("No service here.", "Aucun service ici."),
+    "svc.gone": ("not seen lately", "pas vu récemment"),
+    "svc.bad_label": ("This service cannot be labelled.", "Ce service ne peut pas être étiqueté."),
+    "svc.category_note": ("Only the category {category}: open the Services tab again for all.",
+                          "Seulement la catégorie {category} : rouvrez l'onglet Services pour "
+                          "tout voir."),
+    "web.tab.services": ("Services", "Services"),
+    "web.application.title": ("Application", "Application"),
+    "col.host": ("HOST", "HÔTE"),
+    "col.category": ("CATEGORY", "CATÉGORIE"),
+    "col.confidence": ("CONFIDENCE", "CONFIANCE"),
+    "col.application": ("APPLICATION", "APPLICATION"),
+    "col.first_seen": ("FIRST SEEN", "VU D'ABORD"),
+    "hint.services.ip": ("The address the port answered on.", "L'adresse sur laquelle le port a "
+                         "répondu."),
+    "hint.services.host": ("The device name, or the host name the Nodes table elects; it "
+                           "opens the node.", "Le nom de l'équipement, ou le nom d'hôte élu "
+                           "dans le tableau Nœuds ; il ouvre le nœud."),
+    "hint.services.port": ("The open port and its protocol.", "Le port ouvert et son protocole."),
+    "hint.services.service": (
+        "What the rules call it; hover for why. Grey: open, but no rule names it.",
+        "Ce que les règles en disent ; survolez pour savoir pourquoi. En gris : ouvert, mais "
+        "aucune règle ne le nomme."),
+    "hint.services.category": ("The kind of service; it filters the table.",
+                               "Le type de service ; il filtre le tableau."),
+    "hint.services.confidence": (
+        "certain: the port answered in its own protocol or named its product; high: the page "
+        "title or Server header; medium: the MAC vendor and a usual port; low: the port number "
+        "only.",
+        "certain : le port a répondu dans son protocole ou a donné son produit ; élevée : le "
+        "titre de la page ou l'en-tête Server ; moyenne : le constructeur de la MAC et un port "
+        "habituel ; faible : le numéro de port seulement."),
+    "hint.services.product": ("What the port said about itself (nmap -sV).",
+                              "Ce que le port a dit de lui-même (nmap -sV)."),
+    "hint.services.application": (
+        "Which application it belongs to, written by you: kept across scans, exported in "
+        "services.csv.",
+        "À quelle application il appartient, écrit par vous : gardé d'un scan à l'autre, "
+        "exporté dans services.csv."),
+    "hint.services.first_seen": ("When a scan first found it open.",
+                                 "Quand un scan l'a trouvé ouvert la première fois."),
+    "hint.services.seen": ("When a scan last found it open; older than services.stale_after: "
+                           "gone.", "Quand un scan l'a trouvé ouvert la dernière fois ; plus "
+                           "ancien que services.stale_after : disparu."),
     "web.role.viewer": ("viewer", "lecteur"),
     "web.role.operator": ("operator", "opérateur"),
     "web.role.admin": ("admin", "admin"),
