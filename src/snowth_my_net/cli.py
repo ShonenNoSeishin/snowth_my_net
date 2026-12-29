@@ -224,6 +224,8 @@ def cmd_collect(args: argparse.Namespace, mode: str = "collect") -> int:
             conn = open_db(loaded.paths.state_file)
             try:
                 report = asyncio.run(Collector(loaded, Repo(conn), creds, Clock(), mode).run(only))
+                if mode == "collect" and only is None:
+                    _read_integrations(loaded, Repo(conn))   # same process: no extra wake-up
             finally:
                 conn.close()
     hooks = []
@@ -240,6 +242,66 @@ def cmd_collect(args: argparse.Namespace, mode: str = "collect") -> int:
         out(_render_report(report, loaded))
         print_hooks(hooks)
     return code
+
+
+def _read_integrations(loaded: LoadedConfig, repo: Repo, only: str | None = None) -> list:
+    """Docker, Podman, Proxmox: each one that is on, after the SNMP collect. A failure is logged
+    and leaves the collect's own status alone: the devices were polled either way."""
+    from snowth_my_net.integrations import run as integrations_run
+    from snowth_my_net.integrations import store
+
+    if not any(i.enabled for i in store.every(loaded)):
+        return []
+    try:
+        return integrations_run.run(loaded, repo, Clock().now(), only)
+    except Exception:                     # an integration must never break the collect
+        log.exception("integrations: unexpected failure")
+        return []
+
+
+def cmd_integrations(args: argparse.Namespace) -> int:
+    """List the integrations, or read them now (all, or the one named)."""
+    from snowth_my_net.integrations import store
+
+    loaded = load(args)
+    if args.action == "list":
+        rows = [{"name": i.name, "kind": i.kind, "origin": i.origin, "enabled": i.enabled,
+                 "verified": i.verified, "url": i.cfg.url, "problems": i.problems}
+                for i in store.every(loaded)]
+        if args.json:
+            out_json({"integrations": rows})
+        else:
+            for r in rows or [{"name": "-", "kind": "no integration configured", "origin": "",
+                               "enabled": True, "verified": True, "url": "", "problems": []}]:
+                state = "on" if r["enabled"] else "off"
+                trust = "" if r["verified"] else "  (certificate NOT verified)"
+                out(f"{r['name']:<16} {r['kind']:<8} {state:<4} {r['origin']:<13} "
+                    f"{r['url']}{trust}")
+        return EXIT_OK
+    with Locked(loaded, "integrations", loaded.cfg.general.lock_wait.default):
+        conn = open_db(loaded.paths.state_file)
+        try:
+            repo = Repo(conn)
+            run_id = repo.start_run("integrations", Clock().now())
+            results = _read_integrations(loaded, repo, args.name)
+            failed = [r for r in results if r.error]
+            status = "failed" if results and len(failed) == len(results) else (
+                "partial" if failed else "ok")
+            repo.finish_run(run_id, status, Clock().now(),
+                            {"read": len(results), "failed": len(failed),
+                             "workloads": sum(r.workloads for r in results)})
+        finally:
+            conn.close()
+    payload = {"results": [dataclasses.asdict(r) for r in results]}
+    if args.json:
+        out_json(payload)
+    else:
+        if not results:
+            out("no integration is on (integrations: in the configuration, or the page)")
+        for r in results:
+            out(f"{r.name}: " + (f"FAILED — {r.error}" if r.error else
+                                 f"{r.workloads} workload(s), {r.services} service(s)"))
+    return EXIT_PARTIAL if any(r.error for r in results) else EXIT_OK
 
 
 def cmd_discover(args: argparse.Namespace) -> int:
@@ -2114,6 +2176,13 @@ def build_parser() -> argparse.ArgumentParser:
                    help="scan: only if its time has come (services.every, services.at, or the "
                         "Services page); otherwise exit at once — what the scheduler runs")
     p.set_defaults(func=cmd_services)
+
+    p = sub.add_parser("integrations", parents=[common],
+                       help="Docker, Podman, Proxmox VE: list them, or read them now (each "
+                            "collect also reads the ones that are on)")
+    p.add_argument("action", choices=["list", "read"])
+    p.add_argument("name", nargs="?", help="read: only this one")
+    p.set_defaults(func=cmd_integrations)
 
     p = sub.add_parser("names", parents=[common],
                        help="ask every node its own name (NetBIOS, LLMNR, mDNS: names.probe)")

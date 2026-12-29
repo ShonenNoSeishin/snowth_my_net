@@ -15,6 +15,7 @@ importer without importing the past. The column-by-column reference is in
 | `links.csv` | one row per physical link | a mapping tool |
 | `ports.csv` | one row per port, with its neighbour (off by default: list `ports` in `export.files`) | an importer that models ports |
 | `services.csv` | one row per open port of a host: the service, its category, how sure, the application you gave it, first and last seen (only with `services.enabled`) | an importer, as services or applications |
+| `workloads.csv` | one row per container, VM, LXC or host an integration lists (written once one listed something) | an importer, as virtual assets |
 | `snapshot.json` | everything, with a versioned schema and the reasons behind each value | scripts |
 | `map.html`, `map.dot`, `map.mmd` | an interactive page that works offline, Graphviz, Mermaid | people |
 

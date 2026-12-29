@@ -877,6 +877,133 @@ WEB = {
                      "{remaining} left", "{scanned} adresse(s) scannée(s), {named} service(s), "
                      "{unclaimed} non identifié(s), {remaining} restante(s)"),
     "web.do.services": ("service scan", "scan de services"),
+    "web.tab.workloads": ("Containers & VMs", "Conteneurs et VM"),
+    "col.state": ("STATE", "ÉTAT"),
+    "wl.col.host": ("RUNS ON", "TOURNE SUR"),
+    "wl.col.ports": ("PORTS", "PORTS"),
+    "wl.col.image": ("IMAGE / SYSTEM", "IMAGE / SYSTÈME"),
+    "wl.col.stack": ("STACK / POOL", "PILE / POOL"),
+    "wl.col.source": ("FROM", "SOURCE"),
+    "wl.kind.container": ("container", "conteneur"),
+    "wl.kind.vm": ("VM", "VM"),
+    "wl.kind.lxc": ("LXC", "LXC"),
+    "wl.kind.node": ("host", "hôte"),
+    "wl.state.running": ("running", "en marche"),
+    "wl.state.exited": ("stopped", "arrêté"),
+    "wl.state.stopped": ("stopped", "arrêté"),
+    "wl.state.paused": ("paused", "en pause"),
+    "wl.state.online": ("online", "en ligne"),
+    "wl.state.offline": ("offline", "hors ligne"),
+    "wl.view.all": ("Everything ({count})", "Tout ({count})"),
+    "wl.view.container": ("Containers ({count})", "Conteneurs ({count})"),
+    "wl.view.vm": ("VMs ({count})", "VM ({count})"),
+    "wl.view.lxc": ("LXC ({count})", "LXC ({count})"),
+    "wl.view.node": ("Hosts ({count})", "Hôtes ({count})"),
+    "wl.none": (
+        "Nothing yet: add an integration (Docker, Podman, Proxmox VE) below, or under "
+        "integrations: in the configuration.",
+        "Rien pour l'instant : ajoutez une intégration (Docker, Podman, Proxmox VE) ci-dessous, "
+        "ou sous integrations: dans la configuration."),
+    "wl.integrations": ("Integrations", "Intégrations"),
+    "wl.int.empty": ("No integration yet.", "Aucune intégration pour l'instant."),
+    "wl.int.kind.docker": ("Docker / Podman", "Docker / Podman"),
+    "wl.int.kind.proxmox": ("Proxmox VE", "Proxmox VE"),
+    "wl.int.on": ("on", "activée"),
+    "wl.int.off": ("off", "désactivée"),
+    "wl.int.origin.configuration": ("from the configuration", "depuis la configuration"),
+    "wl.int.origin.interface": ("added here", "ajoutée ici"),
+    "wl.int.insecure": ("certificate NOT verified", "certificat NON vérifié"),
+    "wl.int.read": ("read {when}: {count} item(s)", "lue le {when} : {count} élément(s)"),
+    "wl.int.failed": ("last read failed: {error}", "dernière lecture en échec : {error}"),
+    "wl.int.never": ("not read yet (each collect reads it)",
+                     "pas encore lue (chaque collecte la lit)"),
+    "wl.int.read_now": ("Read now", "Lire maintenant"),
+    "wl.int.switch_off": ("Turn off", "Désactiver"),
+    "wl.int.switch_on": ("Turn on", "Activer"),
+    "wl.int.remove": ("Remove", "Supprimer"),
+    "wl.int.remove_confirm": ("Remove the integration {name} and its token?",
+                              "Supprimer l'intégration {name} et son jeton ?"),
+    "wl.add.title": ("Add an integration", "Ajouter une intégration"),
+    "wl.add.kind": ("Kind", "Type"),
+    "wl.add.url": ("Address", "Adresse"),
+    "wl.add.url_help": (
+        "Proxmox VE: https://host:8006. Docker: unix:///var/run/docker.sock through a "
+        "read-only socket proxy (http://socket-proxy:2375), or https://host:2376.",
+        "Proxmox VE : https://hôte:8006. Docker : unix:///var/run/docker.sock via un proxy de "
+        "socket en lecture seule (http://socket-proxy:2375), ou https://hôte:2376."),
+    "wl.add.next": ("Next", "Suivant"),
+    "wl.add.cert_intro": (
+        "The server presents this certificate. Compare its fingerprint with the server's own "
+        "before trusting it:",
+        "Le serveur présente ce certificat. Comparez son empreinte avec celle du serveur "
+        "lui-même avant de lui faire confiance :"),
+    "wl.add.fingerprint": ("SHA-256 fingerprint", "Empreinte SHA-256"),
+    "wl.add.subject": ("Issued to", "Délivré à"),
+    "wl.add.until": ("Valid until", "Valable jusqu'au"),
+    "wl.add.compare_proxmox": (
+        "On the node: System → Certificates → pve-ssl.pem, or openssl x509 -in "
+        "/etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256",
+        "Sur le nœud : System → Certificates → pve-ssl.pem, ou openssl x509 -in "
+        "/etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256"),
+    "wl.add.compare_docker": (
+        "On the Docker host: openssl x509 -in <the engine's certificate> -noout -fingerprint "
+        "-sha256",
+        "Sur l'hôte Docker : openssl x509 -in <le certificat du moteur> -noout -fingerprint "
+        "-sha256"),
+    "wl.add.trust": ("Trust", "Confiance"),
+    "wl.add.trust_pin": ("Trust this certificate, and only it (recommended for a self-signed one)",
+                         "Faire confiance à ce certificat, et à lui seul (recommandé s'il est "
+                         "auto-signé)"),
+    "wl.add.trust_system": ("Signed by a known authority: check it as a browser would",
+                            "Signé par une autorité connue : le vérifier comme un navigateur"),
+    "wl.add.trust_none": (
+        "Do not check the certificate (not recommended: whoever sits in the path can read the "
+        "token)",
+        "Ne pas vérifier le certificat (déconseillé : qui se trouve sur le chemin peut lire le "
+        "jeton)"),
+    "wl.add.name": ("Name", "Nom"),
+    "wl.add.token": ("API token", "Jeton API"),
+    "wl.add.token_help": (
+        "user@realm!id=secret, with the PVEAuditor role. Kept in the state directory (mode 600), "
+        "never shown again.",
+        "utilisateur@realm!id=secret, avec le rôle PVEAuditor. Gardé dans le répertoire d'état "
+        "(mode 600), jamais réaffiché."),
+    "wl.add.host_address": ("Host address", "Adresse de l'hôte"),
+    "wl.add.docker_help": (
+        "Where the published ports answer, to tie them to the host. The Docker socket is root "
+        "on that host: give snowth a read-only proxy of it, never the socket itself.",
+        "Où répondent les ports publiés, pour les rattacher à l'hôte. Le socket Docker vaut "
+        "root sur cet hôte : donnez à snowth un proxy en lecture seule, jamais le socket "
+        "lui-même."),
+    "wl.add.save": ("Add and read", "Ajouter et lire"),
+    "wl.add.bad_url": ("This address cannot be used (Proxmox: https:// only).",
+                       "Cette adresse n'est pas utilisable (Proxmox : https:// seulement)."),
+    "wl.add.bad_trust": ("Choose how its certificate is trusted.",
+                         "Choisissez comment faire confiance à son certificat."),
+    "wl.add.unreachable": ("The server cannot be reached from here: {error}",
+                           "Le serveur n'est pas joignable d'ici : {error}"),
+    "job.integrations": ("{read} integration(s) read, {failed} failed, {workloads} item(s)",
+                         "{read} intégration(s) lue(s), {failed} en échec, {workloads} "
+                         "élément(s)"),
+    "hint.workloads.kind": ("Container, VM, LXC, or the host that runs them.",
+                            "Conteneur, VM, LXC, ou l'hôte qui les fait tourner."),
+    "hint.workloads.name": ("As its system names it; hover for its id.",
+                            "Tel que son système le nomme ; survolez pour son identifiant."),
+    "hint.workloads.host": ("The engine or the Proxmox node it runs on.",
+                            "Le moteur ou le nœud Proxmox sur lequel il tourne."),
+    "hint.workloads.state": ("As its system says; not listed for two days: gone.",
+                             "Selon son système ; plus listé depuis deux jours : disparu."),
+    "hint.workloads.ip": ("Its addresses (the guest agent, for a VM), else its MAC.",
+                          "Ses adresses (l'agent invité, pour une VM), sinon sa MAC."),
+    "hint.workloads.ports": ("Published→inside/protocol for a container.",
+                             "Publié→interne/protocole pour un conteneur."),
+    "hint.workloads.image": ("The container image; its services are named from it.",
+                             "L'image du conteneur ; ses services sont nommés d'après elle."),
+    "hint.workloads.stack": ("The Compose project, or the Proxmox pool.",
+                             "Le projet Compose, ou le pool Proxmox."),
+    "hint.workloads.source": ("Which integration listed it.", "Quelle intégration l'a listé."),
+    "hint.workloads.seen": ("When it was last listed.", "Quand il a été listé pour la dernière "
+                            "fois."),
     "web.role.viewer": ("viewer", "lecteur"),
     "web.role.operator": ("operator", "opérateur"),
     "web.role.admin": ("admin", "admin"),

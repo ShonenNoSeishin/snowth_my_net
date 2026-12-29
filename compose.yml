@@ -134,6 +134,33 @@ services:
       timeout: 10s
       retries: 3
 
+  # ------------------------------------------------------------------ Docker inventory (optional)
+  # `docker compose --profile docker-inventory up -d`, then on the Containers & VMs page add a
+  # Docker integration at http://docker-proxy:2375. The socket gives root on this host, so the
+  # interface never gets it: this proxy only lets through the reads of the containers, the
+  # networks and the engine's info, every other call (a POST, an exec, a volume) is refused.
+  docker-proxy:
+    profiles: [docker-inventory]
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      INFO: 1
+      POST: 0
+      EVENTS: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    tmpfs:
+      - /run:rw,nosuid,nodev,size=8m
+      - /tmp:rw,nosuid,nodev,size=8m
+    cap_drop: [ALL]
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 64
+    restart: unless-stopped
+    # No "ports:": only the snowth and web containers, on this project's network, reach it.
+
   # ------------------------------------------------------------------ test profile
   sim-access:
     profiles: [test]

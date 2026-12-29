@@ -16,7 +16,7 @@ import yaml
 
 CONFIDENCE = ("none", "low", "medium", "high", "certain")      # weakest to strongest
 FIELDS = {"id", "name", "category", "ports", "nmap", "protocol", "product", "title", "server",
-          "vendor"}
+          "vendor", "image"}
 RULE_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
 CATEGORY = re.compile(r"[a-z][a-z0-9-]{0,31}")
 
@@ -37,6 +37,7 @@ class Rule:
     title: tuple[re.Pattern[str], ...] = ()
     server: tuple[re.Pattern[str], ...] = ()
     vendor: tuple[re.Pattern[str], ...] = ()
+    image: tuple[re.Pattern[str], ...] = ()      # the container image it runs from
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ class Match:
 class Rules:
     rules: dict[str, Rule] = field(default_factory=dict)
 
-    def identify(self, port: dict, vendor: str = "") -> Match:
+    def identify(self, port: dict, vendor: str = "", image: str = "") -> Match:
         """The best rule for one open port (a dict from ``enrich.scan.parse``)."""
         number, proto = int(port.get("port", 0)), port.get("proto") or "tcp"
         nmap_name = (port.get("service") or "").lower()
@@ -67,7 +68,7 @@ class Rules:
         best: tuple[int, int, str] | None = None
         chosen: Match | None = None
         for rule in self.rules.values():
-            found = self._match(rule, number, proto, names, probed, texts, vendor)
+            found = self._match(rule, number, proto, names, probed, texts, vendor, image)
             if found is None:
                 continue
             kind, confidence, evidence = found
@@ -84,12 +85,17 @@ class Rules:
 
     @staticmethod
     def _match(rule: Rule, number: int, proto: str, names: set[str], probed: bool,
-               texts: dict[str, str], vendor: str) -> tuple[int, str, str] | None:
+               texts: dict[str, str], vendor: str, image: str = "") -> tuple[int, str, str] | None:
         """``(kind, confidence, evidence)``: kind ranks how specific the evidence is.
 
         The page title ranks first: behind a reverse proxy the product and the Server header
         name the proxy (nginx), while the title names the application (Grafana).
         """
+        # The image a container runs from is the runtime's own word for what it is.
+        if image:
+            for pattern in rule.image:
+                if pattern.search(image):
+                    return 5, "certain", f"the container runs the image {image[:80]!r}"
         kinds = {"title": 4, "product": 3, "server": 3}
         for key in ("title", "product", "server"):
             text = texts[key]
@@ -179,7 +185,8 @@ def _rule(entry: object, where: str) -> Rule:
 
     nmap = frozenset(str(n).lower() for n in entry.get("nmap") or [])
     rule = Rule(rule_id, name, category, frozenset(ports), nmap, bool(entry.get("protocol")),
-                patterns("product"), patterns("title"), patterns("server"), patterns("vendor"))
-    if not (rule.ports or rule.nmap or rule.product or rule.title or rule.server):
+                patterns("product"), patterns("title"), patterns("server"), patterns("vendor"),
+                patterns("image"))
+    if not (rule.ports or rule.nmap or rule.product or rule.title or rule.server or rule.image):
         raise DefinitionError(f"{where} ({rule_id}): nothing to match on")
     return rule

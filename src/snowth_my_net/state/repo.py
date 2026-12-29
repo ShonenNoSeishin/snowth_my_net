@@ -660,6 +660,46 @@ class Repo:
             sql, args = sql + " WHERE s.address = ?", (address,)
         return self.conn.execute(sql + " ORDER BY s.address, s.port", args).fetchall()
 
+    def save_workloads(self, source: str, found: list, now: int) -> None:
+        """What an integration listed now (``integrations.docker.Workload`` items)."""
+        rows = [(source, w.id, w.kind, w.name, w.host, w.state, w.image, w.stack,
+                 json.dumps(w.addresses), json.dumps(w.ports), json.dumps(w.details), now, now)
+                for w in found]
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO workloads(source, id, kind, name, host, state, image, stack, "
+                "addresses, ports, details, first_seen, last_seen) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(source, id) DO UPDATE SET kind = excluded.kind, "
+                "name = excluded.name, host = excluded.host, state = excluded.state, "
+                "image = excluded.image, stack = excluded.stack, "
+                "addresses = excluded.addresses, ports = excluded.ports, "
+                "details = excluded.details, last_seen = excluded.last_seen", rows)
+
+    def workloads(self, source: str | None = None) -> list[dict]:
+        sql, args = "SELECT * FROM workloads", ()
+        if source is not None:
+            sql, args = sql + " WHERE source = ?", (source,)
+        return [{**dict(row), "addresses": json.loads(row["addresses"]),
+                 "ports": json.loads(row["ports"]), "details": json.loads(row["details"])}
+                for row in self.conn.execute(sql + " ORDER BY source, host, name", args)]
+
+    def forget_workloads(self, older_than: int) -> int:
+        with self.conn:
+            return self.conn.execute("DELETE FROM workloads WHERE last_seen < ?",
+                                     (older_than,)).rowcount
+
+    def save_container_services(self, matches: dict, now: int) -> None:
+        """Services a container runtime states (its image): ``source`` is ``container``."""
+        self.save_services(matches, now)
+        with self.conn:
+            for address, found in matches.items():
+                for port, _match in found:
+                    self.conn.execute(
+                        "UPDATE services SET source = 'container' WHERE address = ? AND "
+                        "port = ? AND proto = ?", (address, int(port["port"]),
+                                                   port.get("proto") or "tcp"))
+
     def forget_services(self, older_than: int) -> int:
         with self.conn:
             return self.conn.execute("DELETE FROM services WHERE last_seen < ?",

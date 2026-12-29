@@ -123,6 +123,7 @@ class Page:
 NAV = (Page("/", "tab.devices"), Page("/ports", "tab.ports"), Page("/nodes", "tab.nodes"),
        Page("/links", "tab.links"), Page("/topology", "tab.topology"),
        Page("/unreachable", "web.tab.unreachable"), Page("/services", "web.tab.services"),
+       Page("/workloads", "web.tab.workloads"),
        Page("/runs", "tab.runs"),
        Page("/files", "web.tab.files"), Page("/docs", "web.tab.docs"))
 SNMP_PAGE = Page("/snmp", "web.snmp.tab")
@@ -131,7 +132,7 @@ APPLICATION_MAX = 64                       # an application label, as typed on t
 LOCKED_PAGES = ("/snmp", "/accounts")      # the password again before they open
 FLASH_SECONDS = 300                        # a result not shown by then is dropped
 WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", "/services-run",
-               "/services-settings", *IMPORT_POSTS)                 # operator and up
+               "/services-settings", "/integrations", *IMPORT_POSTS)   # operator and up
 
 
 class Site:
@@ -775,6 +776,94 @@ class Site:
             f" {reset}</p></form></details>")
         return (f'<section class="svc-panel"><div class="svc-head">{state}{launch}</div>'
                 f"{notice}{settings_form}</section>")
+
+    def workloads_page(self, query: dict, t, message: str = "", tone: str = "ok",
+                       peeked=None, draft: dict | None = None, status: int = 0) -> bytes:
+        from snowth_my_net.web import workloads
+
+        kind = (query.get("kind") or [""])[0]
+        kind = kind if kind in workloads.KINDS else ""
+        with closing(self.state()) as repo:
+            table = workloads.table(self.loaded, repo, self.clock.now(), t, kind)
+            subtitle = pages.summary(self.loaded, repo, self.clock.now(), t)
+        busy = self.jobs.current is not None
+        panel = workloads.panel(self.loaded, t, self.manageable, busy, message, tone, peeked,
+                                draft)
+        running = busy and self.jobs.current.what == "integrations"
+        return self.table_page("/workloads", t("web.tab.workloads"), table, subtitle, "", t, 0,
+                               before=panel, refresh=5 if running else 0)
+
+    def integrations_post(self, form: dict, user: str, t) -> tuple[int, str, bytes]:
+        """POST /integrations: read now, switch on or off, remove, or add in two steps."""
+        from snowth_my_net.integrations import store
+        from snowth_my_net.integrations.client import IntegrationError, peek_certificate
+
+        html_type = "text/html; charset=utf-8"
+        if not self.manageable:
+            return HTTPStatus.FORBIDDEN, "text/plain; charset=utf-8", b"admin only\n"
+        what = (form.get("do") or [""])[0]
+        name = (form.get("name") or [""])[0].strip()
+        value = lambda key: (form.get(key) or [""])[0].strip()   # noqa: E731
+        if what == "read":
+            if not store.NAME.fullmatch(name):
+                return HTTPStatus.BAD_REQUEST, "text/plain; charset=utf-8", b"bad name\n"
+            if self.jobs.start("integrations", user, extra=(name,)) is None:
+                return (HTTPStatus.CONFLICT, html_type,
+                        self.workloads_page({}, t, t("web.do.busy"), "failed"))
+            return HTTPStatus.SEE_OTHER, "/workloads", b""
+        if what in ("on", "off"):
+            with self.writing:
+                store.switch(self.loaded, name, what == "on")
+            log.info("integration %r switched %s by %r", name, what, user or "?")
+            return HTTPStatus.SEE_OTHER, "/workloads", b""
+        if what == "remove":
+            with self.writing:
+                store.remove(self.loaded, name)
+            log.info("integration %r removed by %r", name, user or "?")
+            return HTTPStatus.SEE_OTHER, "/workloads", b""
+        kind, url = value("kind"), value("url")
+        draft = {"kind": kind, "url": url, "name": name, "host_address": value("host_address")}
+        if kind not in store.KINDS or not url.startswith(("https://", "http://", "unix:///")) or (
+                kind == "proxmox" and not url.startswith("https://")) or not url.isprintable():
+            draft["error"] = t("wl.add.bad_url")
+            return HTTPStatus.BAD_REQUEST, html_type, self.workloads_page(
+                {}, t, draft=draft)
+        if what == "peek":
+            peeked = False                            # no certificate to show (http, unix)
+            if url.startswith("https://"):
+                try:
+                    peeked = peek_certificate(url)
+                except IntegrationError as exc:
+                    draft["error"] = t("wl.add.unreachable", error=str(exc))
+                    return HTTPStatus.BAD_REQUEST, html_type, self.workloads_page(
+                        {}, t, draft=draft)
+            return HTTPStatus.OK, html_type, self.workloads_page({}, t, peeked=peeked,
+                                                                draft=draft)
+        if what != "add":
+            return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
+        values = {"name": name, "url": url}
+        trust = value("trust")
+        if url.startswith("https://"):
+            if trust == "pin":
+                values["fingerprint"] = value("fingerprint")
+            elif trust == "none":
+                values["insecure"] = True
+            elif trust != "system":
+                draft["error"] = t("wl.add.bad_trust")
+                return HTTPStatus.BAD_REQUEST, html_type, self.workloads_page({}, t, draft=draft)
+        if kind == "docker" and value("host_address"):
+            values["host_address"] = value("host_address")
+        try:
+            with self.writing:
+                added = store.add(self.loaded, kind, values,
+                                  (form.get("token") or [""])[0].strip())
+        except (ValueError, TypeError) as exc:
+            draft["error"] = str(exc)
+            return HTTPStatus.BAD_REQUEST, html_type, self.workloads_page({}, t, draft=draft)
+        log.info("integration %r (%s, %s) added by %r%s", added.name, kind, _shown(url),
+                 user or "?", " WITHOUT certificate check" if not added.verified else "")
+        self.jobs.start("integrations", user, extra=(added.name,))   # read it at once
+        return HTTPStatus.SEE_OTHER, "/workloads", b""
 
     def services_post(self, path: str, form: dict, user: str, t) -> tuple[int, str, bytes]:
         """POST /services-run and /services-settings: an admin's, never anyone else's."""
@@ -1610,6 +1699,8 @@ class Site:
             return HTTPStatus.OK, html_type, self.runs_page(t)
         if path == "/services":
             return HTTPStatus.OK, html_type, self.services_page(query, t)
+        if path == "/workloads":
+            return HTTPStatus.OK, html_type, self.workloads_page(query, t)
         if path == "/report":                      # the summary, made now, in this language
             from snowth_my_net.export.synthesis import render
 
@@ -1711,6 +1802,12 @@ class Site:
         if name == "report.html":
             return HTTPStatus.OK, REPORT_TYPE, data
         return HTTPStatus.OK, CONTENT_TYPES.get(Path(name).suffix, "application/octet-stream"), data
+
+
+def _shown(url: str) -> str:
+    """An address for the log: scheme, host and port only."""
+    parsed = urlparse(url)
+    return url if parsed.scheme == "unix" else f"{parsed.scheme}://{parsed.hostname}:{parsed.port}"
 
 
 def report_policy() -> str:
@@ -1931,7 +2028,8 @@ class Handler(BaseHTTPRequestHandler):
         site.serving(site.sessions.user_of(token) if site.guarded else None)
         if parsed.path not in ("/login", "/logout", "/password", "/name", "/action",
                                "/snmp", "/confirm", "/accounts", "/scan", "/service-label",
-                               "/services-run", "/services-settings", *IMPORT_POSTS):
+                               "/services-run", "/services-settings", "/integrations",
+                               *IMPORT_POSTS):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if parsed.path in ("/snmp", "/confirm", "/accounts"):
@@ -1974,6 +2072,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/scan":
             status, where, body = site.start_scan(form, site.sessions.user_of(token) or "", lang)
+            self.finish_response(status, where, body)
+            return
+        if parsed.path == "/integrations":
+            status, where, body = site.integrations_post(form, site.sessions.user_of(token) or "",
+                                                         lang)
             self.finish_response(status, where, body)
             return
         if parsed.path in ("/services-run", "/services-settings"):

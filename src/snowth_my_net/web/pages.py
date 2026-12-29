@@ -22,7 +22,7 @@ from snowth_my_net.state.repo import Repo
 from snowth_my_net.web.reasons import say
 
 DOWNLOADS = ("report.html", "devices.csv", "nodes.csv", "links.csv", "ports.csv",
-             "services.csv", "snapshot.json", "map.html", "map.dot", "map.mmd")
+             "services.csv", "workloads.csv", "snapshot.json", "map.html", "map.dot", "map.mmd")
 BUNDLE = "snowth-export.zip"            # every file above that exists, in one download
 
 

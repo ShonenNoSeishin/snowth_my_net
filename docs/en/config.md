@@ -221,6 +221,29 @@ reconnaissance. Only what `discovery` may query is scanned, at a capped rate, at
 | `services.forget_after` | `7776000` | … and forgotten after that (90 days). |
 | `services.definitions` | `[]` | More rule files (YAML, relative to the configuration); a rule with the id of a shipped one replaces it. Format: `src/snowth_my_net/services/definitions.yml`. |
 
+## `integrations`
+
+Inventories read from the systems that run them: [integrations.md](integrations.md). Each one is
+also manageable on the *Containers & VMs* page, where more can be added without editing this
+file (they are then kept in the state directory).
+
+| Key | Default | Description |
+|---|---|---|
+| `integrations.docker[].name` | — | A short lower case word. |
+| `integrations.docker[].url` | `unix:///var/run/docker.sock` | `unix://`, `http://` (a read-only socket proxy, e.g. `http://docker-proxy:2375`) or `https://` (the engine's TLS port). |
+| `integrations.docker[].host_address` | — | The host's own address, where the published ports answer. |
+| `integrations.docker[].ca_file` | — | `https`: the CA of the engine, relative to `general.secrets_dir`. |
+| `integrations.docker[].cert_file` | — | `https`: client certificate for mutual TLS. |
+| `integrations.docker[].key_file` | — | … and its key. |
+| `integrations.docker[].insecure` | `false` | `https`: accept any certificate. Not recommended. |
+| `integrations.proxmox[].name` | — | A short lower case word. |
+| `integrations.proxmox[].url` | — | `https://host:8006`. |
+| `integrations.proxmox[].token_file` | — | A file holding `user@realm!id=secret` (PVEAuditor). |
+| `integrations.proxmox[].token_env` | — | … or a variable holding it. |
+| `integrations.proxmox[].fingerprint` | — | SHA-256 of a self-signed certificate (`AB:CD:…`): only that certificate is accepted. |
+| `integrations.proxmox[].ca_file` | — | Or the CA that signed it. Neither: the system's CAs. |
+| `integrations.proxmox[].insecure` | `false` | Accept any certificate: whoever sits in the path can read the token. Not recommended. |
+
 ## `oui`
 
 | Key | Default | Description |

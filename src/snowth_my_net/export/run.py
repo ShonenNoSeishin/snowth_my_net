@@ -28,7 +28,10 @@ from snowth_my_net.state.repo import DAY, Repo
 log = get_logger("export")
 
 # Outputs implemented so far; the others arrive with their phase.
-IMPLEMENTED = {"devices", "nodes", "links", "ports", "snapshot", "map", "services", "report"}
+IMPLEMENTED = {"devices", "nodes", "links", "ports", "snapshot", "map", "services", "report",
+               "workloads"}
+WORKLOADS_HEADER = ('Kind,Name,"Runs On",State,"IP Addresses","MAC Addresses",Ports,Image,Stack,'
+                    'Source,"Last Seen"')
 
 
 @dataclass
@@ -195,6 +198,8 @@ def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
     # The service scan adds its file to the usual ones; the others never change shape for it.
     if only is None and cfg.services.enabled and "services" not in wanted:
         wanted.append("services")
+    if only is None and "workloads" not in wanted and repo.workloads():
+        wanted.append("workloads")           # only once an integration listed something
     if only is None and cfg.export.report and "report" not in wanted:
         wanted.append("report")              # last: it reads what the others are made of
     for name in wanted:
@@ -216,6 +221,17 @@ def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
                 outputs.append((out_dir / "links.csv", links_csv(loaded, views)))
             elif name == "ports":
                 outputs.append((out_dir / "ports.csv", ports_csv(loaded, repo, views, devices)))
+            elif name == "workloads":
+                rows = [[w["kind"], w["name"], w["host"], w["state"],
+                         " ".join(a["ip"] for a in w["addresses"] if a.get("ip")),
+                         " ".join(a["mac"] for a in w["addresses"] if a.get("mac")),
+                         " ".join(f"{p['published']}:{p['port']}/{p['proto']}" if p.get(
+                             "published") else f"{p['port']}/{p['proto']}" for p in w["ports"]),
+                         w["image"], w["stack"], w["source"], iso_z(w["last_seen"])]
+                        for w in repo.workloads()]
+                outputs.append((out_dir / "workloads.csv", render_csv(
+                    WORKLOADS_HEADER, rows, cfg.export.csv.line_terminator,
+                    cfg.export.csv.formula_safe)))
             elif name == "report":
                 from snowth_my_net.export.synthesis import render
 

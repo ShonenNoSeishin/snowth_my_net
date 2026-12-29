@@ -226,6 +226,29 @@ nombreux ports de chaque hôte, ce qu'un IDS lit comme une reconnaissance. Seul 
 | `services.forget_after` | `7776000` | … puis oublié (90 jours). |
 | `services.definitions` | `[]` | D'autres fichiers de règles (YAML, relatifs à la configuration) ; une règle qui porte l'id d'une règle livrée la remplace. Format : `src/snowth_my_net/services/definitions.yml`. |
 
+## `integrations`
+
+Inventaires lus auprès des systèmes qui les font tourner : [integrations.md](integrations.md).
+Chacune se gère aussi depuis la page *Conteneurs et VM*, où l'on peut en ajouter sans toucher à
+ce fichier (elles sont alors gardées dans le répertoire d'état).
+
+| Clé | Défaut | Description |
+|---|---|---|
+| `integrations.docker[].name` | — | Un mot court en minuscules. |
+| `integrations.docker[].url` | `unix:///var/run/docker.sock` | `unix://`, `http://` (un proxy de socket en lecture seule, par ex. `http://docker-proxy:2375`) ou `https://` (le port TLS du moteur). |
+| `integrations.docker[].host_address` | — | L'adresse de l'hôte, où répondent les ports publiés. |
+| `integrations.docker[].ca_file` | — | `https` : l'autorité du moteur, relative à `general.secrets_dir`. |
+| `integrations.docker[].cert_file` | — | `https` : certificat client pour le TLS mutuel. |
+| `integrations.docker[].key_file` | — | … et sa clé. |
+| `integrations.docker[].insecure` | `false` | `https` : accepter n'importe quel certificat. Déconseillé. |
+| `integrations.proxmox[].name` | — | Un mot court en minuscules. |
+| `integrations.proxmox[].url` | — | `https://host:8006`. |
+| `integrations.proxmox[].token_file` | — | Un fichier contenant `user@realm!id=secret` (PVEAuditor). |
+| `integrations.proxmox[].token_env` | — | … ou une variable qui le contient. |
+| `integrations.proxmox[].fingerprint` | — | SHA-256 d'un certificat auto-signé (`AB:CD:…`) : seul ce certificat est accepté. |
+| `integrations.proxmox[].ca_file` | — | Ou l'autorité qui l'a signé. Ni l'un ni l'autre : les autorités du système. |
+| `integrations.proxmox[].insecure` | `false` | Accepter n'importe quel certificat : qui se trouve sur le chemin peut lire le jeton. Déconseillé. |
+
 ## `oui`
 
 | Clé | Défaut | Description |

@@ -417,6 +417,78 @@ class ServicesCfg:
 
 
 @dataclass
+class DockerCfg:
+    """One Docker or Podman engine, read through its API (``/containers/json``, ``/networks``).
+
+    The Docker socket gives whoever holds it root on the host, read-only mount or not: point
+    ``url`` at a socket proxy that only allows those GETs, or at the engine's TLS port with a
+    client certificate, rather than at the socket itself (docs/en/integrations.md).
+    """
+
+    name: str
+    url: str = "unix:///var/run/docker.sock"    # unix://, http:// (a proxy), https://
+    host_address: str = ""          # where the published ports answer; the host's own address
+    ca_file: str | None = None      # https: the CA of the engine (relative to secrets_dir)
+    cert_file: str | None = None    # https: client certificate (mutual TLS)
+    key_file: str | None = None
+    insecure: bool = False          # https: accept any certificate (not recommended)
+
+    def check(self) -> list[str]:
+        errs = []
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", self.name):
+            errs.append(f"integrations.docker: name {self.name!r} must be a short lower case word")
+        if not self.url.startswith(("unix:///", "http://", "https://")):
+            errs.append(f"integrations.docker[{self.name}].url: unix://, http:// or https://")
+        if bool(self.cert_file) != bool(self.key_file):
+            errs.append(f"integrations.docker[{self.name}]: cert_file and key_file go together")
+        return errs
+
+
+@dataclass
+class ProxmoxCfg:
+    """One Proxmox VE cluster, read with an API token (PVEAuditor is enough)."""
+
+    name: str
+    url: str                        # https://host:8006
+    token_file: str | None = None   # "user@realm!tokenid=secret", relative to secrets_dir
+    token_env: str | None = None
+    fingerprint: str | None = None  # SHA-256 of a self-signed certificate (AB:CD:…)
+    ca_file: str | None = None      # or the CA that signed it
+    insecure: bool = False          # accept any certificate: the token can then be read by
+                                    # whoever sits in the path (not recommended)
+
+    def check(self) -> list[str]:
+        errs = []
+        where = f"integrations.proxmox[{self.name}]"
+        if self.insecure and (self.fingerprint or self.ca_file):
+            errs.append(f"{where}: insecure with a fingerprint or a CA makes no sense")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", self.name):
+            errs.append(f"integrations.proxmox: name {self.name!r} must be a short lower case word")
+        if not self.url.startswith("https://"):
+            errs.append(f"{where}.url: https:// only (the API token travels with every request)")
+        if not (self.token_file or self.token_env):
+            errs.append(f"{where}: token_file or token_env is needed")
+        if self.fingerprint and self.ca_file:
+            errs.append(f"{where}: fingerprint or ca_file, not both")
+        if self.fingerprint:
+            digits = self.fingerprint.replace(":", "").replace(" ", "")
+            if len(digits) != 64 or any(c not in "0123456789abcdefABCDEF" for c in digits):
+                errs.append(f"{where}.fingerprint: the SHA-256 of the certificate, 64 hex digits")
+        return errs
+
+
+@dataclass
+class IntegrationsCfg:
+    docker: list[DockerCfg] = field(default_factory=list)
+    proxmox: list[ProxmoxCfg] = field(default_factory=list)
+
+    def check(self) -> list[str]:
+        names = [i.name for i in [*self.docker, *self.proxmox]]
+        dup = sorted({n for n in names if names.count(n) > 1})
+        return [f"integrations: name(s) used twice: {', '.join(dup)}"] if dup else []
+
+
+@dataclass
 class OuiCfg:
     file: str | None = None
     clean_names: bool = True
@@ -466,7 +538,7 @@ class MapCfg:
 
 
 ExportFile = Literal["devices", "nodes", "links", "ports", "snapshot", "map", "services",
-                     "report"]
+                     "report", "workloads"]
 
 
 @dataclass
@@ -779,6 +851,7 @@ class Config:
     dns: DnsCfg = field(default_factory=DnsCfg)
     names: NamesCfg = field(default_factory=NamesCfg)
     services: ServicesCfg = field(default_factory=ServicesCfg)
+    integrations: IntegrationsCfg = field(default_factory=IntegrationsCfg)
     oui: OuiCfg = field(default_factory=OuiCfg)
     export: ExportCfg = field(default_factory=ExportCfg)
     push: PushCfg = field(default_factory=PushCfg)

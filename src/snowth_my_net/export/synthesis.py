@@ -100,6 +100,9 @@ def render(loaded: LoadedConfig, repo: Repo, now: int, t: Translator | None = No
     nodes = pages.nodes(loaded, repo, now, t, MAX_ROWS)
     unreachable = pages.unreachable(loaded, repo, now, t, MAX_ROWS)
     services = pages.services(loaded, repo, now, t, limit=MAX_ROWS)
+    from snowth_my_net.web import workloads as workload_page
+
+    machines = workload_page.table(loaded, repo, now, t)
     top = topology.build(loaded, repo, now, t)
     summary = pages.summary(loaded, repo, now, t)
 
@@ -148,6 +151,7 @@ def render(loaded: LoadedConfig, repo: Repo, now: int, t: Translator | None = No
           + (f'<div><h3>{esc(t("report.dependencies"))}</h3><ul>{deps}</ul></div>'
              if deps else "") + "</div>" if by_category else "")
          + _table(services)),
+        *([("workloads", t("web.tab.workloads"), _table(machines))] if machines.rows else []),
         ("links", t("tab.links"), _table(links)),
         ("unreachable", t("web.tab.unreachable"), _table(unreachable)),
         ("nodes", t("tab.nodes"),
