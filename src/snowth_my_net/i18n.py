@@ -877,6 +877,7 @@ WEB = {
                      "{remaining} left", "{scanned} adresse(s) scannée(s), {named} service(s), "
                      "{unclaimed} non identifié(s), {remaining} restante(s)"),
     "web.do.services": ("service scan", "scan de services"),
+    "web.do.integrations": ("integrations", "intégrations"),
     "web.tab.workloads": ("Containers & VMs", "Conteneurs et VM"),
     "col.state": ("STATE", "ÉTAT"),
     "wl.col.host": ("RUNS ON", "TOURNE SUR"),

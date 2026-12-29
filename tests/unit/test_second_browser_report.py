@@ -21,13 +21,16 @@ from snowth_my_net.merge.topology import (
     resolve_neighbors,
 )
 from snowth_my_net.services.identify import load as load_rules
-from snowth_my_net.web import workloads
+from snowth_my_net.web import jobs, workloads
 from snowth_my_net.web.reasons import say
 from snowth_my_net.web.server import duration
+from tests.unit import test_web_roles
 from tests.unit.test_cov_views import build_state, make_loaded
+from tests.unit.test_cov_web_auth import browser, sign_in
 from tests.unit.test_integrations import CONTAINERS, DOCKER_INFO, Canned, loaded_at
 
 FR = Translator("fr")
+site_with_roles = test_web_roles.roles_site          # the fixture, under a name of its own
 
 
 # --------------------------------------------------------------------------- 1. the token
@@ -198,3 +201,25 @@ def test_the_words_left_in_english_or_out_of_place():
     assert FR("svc.name.https") == "Serveur web (TLS)"
     draft = {"kind": "docker", "url": "http://docker-proxy:2375"}
     assert 'placeholder="docker"' in workloads.add_form(FR, False, draft)
+
+
+# --------------------------------------------------------------------------- the Runs page
+
+
+@pytest.mark.parametrize("what", jobs.JOBS)
+def test_the_runs_page_opens_whatever_ran_last(site_with_roles, what):
+    # "Read now" on an integration, then Runs: an action without a name broke the page.
+    base, site = site_with_roles
+    site.loaded.cfg.web.actions = True
+    admin, _jar = browser()
+    with sign_in(admin, base, user="admin"):
+        pass
+    for code, outcome in ((0, ""), (1, ""), (1, "failed"), (2, "")):
+        site.jobs.last = jobs.Job(what, "admin", 0.0, finished_at=3.0, exit_code=code,
+                                  outcome=outcome)
+        with admin.open(base + "/runs") as response:
+            assert response.status == 200
+    site.jobs.current = jobs.Job(what, "admin", 0.0)
+    with admin.open(base + "/runs") as response:
+        assert response.status == 200
+    site.jobs.current = None
