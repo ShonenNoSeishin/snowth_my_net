@@ -62,14 +62,22 @@ def table(loaded: LoadedConfig, repo: Repo, now: int, t, kind: str = "") -> obje
 
 
 def panel(loaded: LoadedConfig, t, admin: bool, busy: bool, message: str = "",
-          tone: str = "ok", peeked=None, draft: dict | None = None) -> str:
-    """The integrations, one line each; the add form folded away (open after a peek)."""
-    found = store.every(loaded)
-    last = store.status(loaded)
+          tone: str = "ok", peeked=None, draft: dict | None = None,
+          unlocked: bool = True) -> str:
+    """The integrations, one line each; the add form folded away (open after a peek).
+
+    Only an admin sees them (their addresses say where the hypervisors are), and manages them
+    once the password was typed again.
+    """
     notice = (f'<p class="state notice {esc(tone)}" role="status">{esc(message)}</p>'
               if message else "")
-    if not found and not admin:
+    if not admin:
         return notice
+    if not unlocked:
+        return (f'{notice}<p class="wl-manage"><a class="btn" href="/workloads?manage=1">'
+                f'{esc(t("wl.manage"))}</a></p>')
+    found = store.every(loaded)
+    last = store.status(loaded)
     lines = []
     for i in found:
         state = last.get(i.name) or {}
@@ -107,7 +115,13 @@ def panel(loaded: LoadedConfig, t, admin: bool, busy: bool, message: str = "",
 
 
 def _shown_url(url: str) -> str:
-    return url if len(url) < 60 else url[:57] + "…"
+    """scheme://host:port only: nothing a path, a query or a mistake could hold."""
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    if parsed.scheme == "unix":
+        return url[:60]
+    return f"{parsed.scheme}://{parsed.hostname}" + (f":{parsed.port}" if parsed.port else "")
 
 
 def add_form(t, peeked, draft: dict) -> str:

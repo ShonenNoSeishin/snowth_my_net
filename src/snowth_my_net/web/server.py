@@ -129,7 +129,7 @@ NAV = (Page("/", "tab.devices"), Page("/ports", "tab.ports"), Page("/nodes", "ta
 SNMP_PAGE = Page("/snmp", "web.snmp.tab")
 ACCOUNTS_PAGE = Page("/accounts", "web.accounts.tab")
 APPLICATION_MAX = 64                       # an application label, as typed on the Services page
-LOCKED_PAGES = ("/snmp", "/accounts")      # the password again before they open
+LOCKED_PAGES = ("/snmp", "/accounts", "/workloads")   # the password again before they open
 FLASH_SECONDS = 300                        # a result not shown by then is dropped
 WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", "/services-run",
                "/services-settings", "/integrations", *IMPORT_POSTS)   # operator and up
@@ -778,7 +778,8 @@ class Site:
                 f"{notice}{settings_form}</section>")
 
     def workloads_page(self, query: dict, t, message: str = "", tone: str = "ok",
-                       peeked=None, draft: dict | None = None, status: int = 0) -> bytes:
+                       peeked=None, draft: dict | None = None, status: int = 0,
+                       unlocked: bool = True) -> bytes:
         from snowth_my_net.web import workloads
 
         kind = (query.get("kind") or [""])[0]
@@ -788,12 +789,13 @@ class Site:
             subtitle = pages.summary(self.loaded, repo, self.clock.now(), t)
         busy = self.jobs.current is not None
         panel = workloads.panel(self.loaded, t, self.manageable, busy, message, tone, peeked,
-                                draft)
+                                draft, unlocked)
         running = busy and self.jobs.current.what == "integrations"
         return self.table_page("/workloads", t("web.tab.workloads"), table, subtitle, "", t, 0,
                                before=panel, refresh=5 if running else 0)
 
-    def integrations_post(self, form: dict, user: str, t) -> tuple[int, str, bytes]:
+    def integrations_post(self, form: dict, user: str, t, token: str | None = None
+                          ) -> tuple[int, str, bytes]:
         """POST /integrations: read now, switch on or off, remove, or add in two steps."""
         from snowth_my_net.integrations import store
         from snowth_my_net.integrations.client import IntegrationError, peek_certificate
@@ -801,6 +803,10 @@ class Site:
         html_type = "text/html; charset=utf-8"
         if not self.manageable:
             return HTTPStatus.FORBIDDEN, "text/plain; charset=utf-8", b"admin only\n"
+        # A token, a server to trust, a request sent from this host: the password again first,
+        # as for the SNMP page (fifteen minutes).
+        if not self.sessions.confirmed(token):
+            return HTTPStatus.OK, html_type, self.confirm_page(t, target="/workloads")
         what = (form.get("do") or [""])[0]
         name = (form.get("name") or [""])[0].strip()
         value = lambda key: (form.get(key) or [""])[0].strip()   # noqa: E731
@@ -1015,7 +1021,8 @@ class Site:
         """The password again, before anything that changes what the tool talks to or who
         may sign in."""
         target = target if target in LOCKED_PAGES else "/snmp"
-        title = t("web.snmp.title") if target == "/snmp" else t("web.accounts.title")
+        title = {"/snmp": t("web.snmp.title"), "/accounts": t("web.accounts.title"),
+                 "/workloads": t("web.tab.workloads")}[target]
         error = f'<p class="error">{esc(message)}</p>' if message else ""
         body = (f'<form class="login" method="post" action="/confirm">'
                 f'<input type="hidden" name="next" value="{esc(target)}">'
@@ -1700,7 +1707,10 @@ class Site:
         if path == "/services":
             return HTTPStatus.OK, html_type, self.services_page(query, t)
         if path == "/workloads":
-            return HTTPStatus.OK, html_type, self.workloads_page(query, t)
+            if query.get("manage") and self.manageable and not self.sessions.confirmed(token):
+                return HTTPStatus.OK, html_type, self.confirm_page(t, target="/workloads")
+            return HTTPStatus.OK, html_type, self.workloads_page(
+                query, t, unlocked=self.sessions.confirmed(token))
         if path == "/report":                      # the summary, made now, in this language
             from snowth_my_net.export.synthesis import render
 
@@ -2076,7 +2086,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/integrations":
             status, where, body = site.integrations_post(form, site.sessions.user_of(token) or "",
-                                                         lang)
+                                                         lang, token)
             self.finish_response(status, where, body)
             return
         if parsed.path in ("/services-run", "/services-settings"):

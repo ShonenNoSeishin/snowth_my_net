@@ -39,6 +39,8 @@ def read(cfg: ProxmoxCfg, client: Client) -> list[Workload]:
     found: list[Workload] = []
     nodes = _data(client.get("/nodes"))
     for node in nodes if isinstance(nodes, list) else []:
+        if not isinstance(node, dict):
+            continue
         name = str(node.get("node") or "")
         found.append(Workload(f"node:{name}", "node", name, "", str(node.get("status") or ""),
                               "Proxmox VE", "", [], [],
@@ -46,12 +48,17 @@ def read(cfg: ProxmoxCfg, client: Client) -> list[Workload]:
                                "memory": int(node.get("maxmem") or 0)}))
     guests = _data(client.get("/cluster/resources", {"type": "vm"}))
     for guest in (guests if isinstance(guests, list) else [])[:MAX_GUESTS]:
+        if not isinstance(guest, dict):
+            continue
         kind = "lxc" if guest.get("type") == "lxc" else "vm"
         node, vmid = str(guest.get("node") or ""), str(guest.get("vmid") or "")
         if not node or not vmid.isdigit():
             continue
         running = guest.get("status") == "running"
-        addresses = _addresses(client, kind, node, vmid, running)
+        try:
+            addresses = _addresses(client, kind, node, vmid, running)
+        except (AttributeError, TypeError, ValueError):
+            addresses = []                  # an odd answer for one guest leaves the others
         found.append(Workload(
             vmid, kind, str(guest.get("name") or f"{kind} {vmid}"), node,
             str(guest.get("status") or ""), "", str(guest.get("pool") or ""), addresses, [],
@@ -69,6 +76,8 @@ def _addresses(client: Client, kind: str, node: str, vmid: str, running: bool) -
             if kind == "lxc":
                 interfaces = _data(client.get(f"/nodes/{node}/lxc/{vmid}/interfaces"))
                 for nic in interfaces if isinstance(interfaces, list) else []:
+                    if not isinstance(nic, dict):
+                        continue
                     for key in ("inet", "inet6"):
                         ip = str(nic.get(key) or "").split("/")[0]
                         if ip and nic.get("name") != "lo":
@@ -78,9 +87,11 @@ def _addresses(client: Client, kind: str, node: str, vmid: str, running: bool) -
                 answer = _data(client.get(f"/nodes/{node}/qemu/{vmid}/agent/"
                                           "network-get-interfaces"))
                 for nic in (answer.get("result") or []) if isinstance(answer, dict) else []:
-                    if nic.get("name") == "lo":
+                    if not isinstance(nic, dict) or nic.get("name") == "lo":
                         continue
                     for address in nic.get("ip-addresses") or []:
+                        if not isinstance(address, dict):
+                            continue
                         ip = str(address.get("ip-address") or "")
                         if ip and not ip.startswith(("127.", "::1", "fe80")):
                             found.append({"ip": ip,

@@ -905,6 +905,8 @@ WEB = {
         "Rien pour l'instant : ajoutez une intégration (Docker, Podman, Proxmox VE) ci-dessous, "
         "ou sous integrations: dans la configuration."),
     "wl.integrations": ("Integrations", "Intégrations"),
+    "wl.manage": ("Manage the integrations (password again)",
+                  "Gérer les intégrations (mot de passe redemandé)"),
     "wl.int.empty": ("No integration yet.", "Aucune intégration pour l'instant."),
     "wl.int.kind.docker": ("Docker / Podman", "Docker / Podman"),
     "wl.int.kind.proxmox": ("Proxmox VE", "Proxmox VE"),

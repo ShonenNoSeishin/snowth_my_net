@@ -13,7 +13,9 @@ page, ou `snowth_my_net integrations read`, les lit tout de suite.
 
 ## En ajouter une depuis l'interface
 
-Sur la page *Conteneurs et VM*, en admin (avec `web.actions`), *Ajouter une intégration* :
+Sur la page *Conteneurs et VM*, en admin (avec `web.actions`), *Gérer les intégrations*
+redemande le mot de passe (quinze minutes, comme pour la page SNMP) ; puis *Ajouter une
+intégration* :
 
 1. Choisissez le type et tapez l'adresse, puis *Suivant*.
 2. Pour une adresse `https://`, la page montre le certificat que présente le serveur : son
@@ -67,9 +69,13 @@ integrations:
 ## Docker et Podman
 
 **Le socket Docker vaut root sur son hôte**, monté en lecture seule ou non : qui l'atteint peut
-lancer un conteneur privilégié. Ne le donnez jamais directement à snowth. La pile Compose fournit
-un proxy qui laisse passer les trois lectures dont snowth a besoin (conteneurs, réseaux, infos du
-moteur) et refuse tout autre appel :
+lancer un conteneur privilégié. Ne le donnez jamais directement à snowth. Un proxy de socket
+généraliste qui autorise « containers » ne suffit pas non plus : il laisse passer
+`GET /containers/<id>/json`, dont la réponse contient toutes les variables d'environnement d'un
+conteneur (mots de passe, jetons). La pile Compose fournit le sien (`snowth_my_net docker-proxy`) :
+il répond exactement à `GET /containers/json` et `GET /info`, élagués des environnements, montages
+et étiquettes, refuse tout le reste, tourne sous `SNOWTH_UID` avec le groupe docker de l'hôte
+(`DOCKER_GID` dans `.env`), sur un réseau interne que seuls snowth et l'interface rejoignent :
 
 ```bash
 docker compose --profile docker-inventory up -d

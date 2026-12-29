@@ -259,6 +259,14 @@ def _read_integrations(loaded: LoadedConfig, repo: Repo, only: str | None = None
         return []
 
 
+def cmd_docker_proxy(args: argparse.Namespace) -> int:
+    from snowth_my_net.integrations import proxy
+
+    log.info("docker proxy on %s:%s for %s: GET /containers/json and /info only", args.listen,
+             args.port, args.socket)
+    return proxy.serve(args.listen, args.port, args.socket)
+
+
 def cmd_integrations(args: argparse.Namespace) -> int:
     """List the integrations, or read them now (all, or the one named)."""
     from snowth_my_net.integrations import store
@@ -2176,6 +2184,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="scan: only if its time has come (services.every, services.at, or the "
                         "Services page); otherwise exit at once — what the scheduler runs")
     p.set_defaults(func=cmd_services)
+
+    p = sub.add_parser("docker-proxy", parents=[common],
+                       help="serve the two Docker reads snowth needs (containers, info), "
+                            "trimmed, and refuse everything else (for docker-inventory)")
+    p.add_argument("--listen", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=2375)
+    p.add_argument("--socket", default="/var/run/docker.sock")
+    p.set_defaults(func=cmd_docker_proxy)
 
     p = sub.add_parser("integrations", parents=[common],
                        help="Docker, Podman, Proxmox VE: list them, or read them now (each "

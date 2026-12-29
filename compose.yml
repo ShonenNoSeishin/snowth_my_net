@@ -32,6 +32,7 @@ services:
     image: snowth_my_net:${SNOWTH_VERSION:-latest}
     user: "${SNOWTH_UID:-10001}:${SNOWTH_GID:-10001}"
     command: ["scheduler"]
+    networks: [default, inventory]
     environment:
       TZ: ${TZ:-UTC}
       SNOWTH_COLLECT_ON_START: ${SNOWTH_COLLECT_ON_START:-true}
@@ -68,6 +69,7 @@ services:
     # reader's own address from X-Forwarded-For instead of seeing every request come from nginx
     # (it would otherwise log one address for everybody, and lock everybody out together).
     command: ["web", "--bind", "0.0.0.0", "--port", "8080", "--trusted-proxy", "172.16.0.0/12"]
+    networks: [default, inventory]
     environment:
       TZ: ${TZ:-UTC}
     volumes:
@@ -136,30 +138,25 @@ services:
 
   # ------------------------------------------------------------------ Docker inventory (optional)
   # `docker compose --profile docker-inventory up -d`, then on the Containers & VMs page add a
-  # Docker integration at http://docker-proxy:2375. The socket gives root on this host, so the
-  # interface never gets it: this proxy only lets through the reads of the containers, the
-  # networks and the engine's info, every other call (a POST, an exec, a volume) is refused.
+  # Docker integration at http://docker-proxy:2375. The socket is root on this host, so neither
+  # snowth nor the interface gets it: this proxy (snowth_my_net docker-proxy) answers exactly
+  # GET /containers/json and GET /info, trimmed of environments, mounts and labels, and refuses
+  # every other call. It runs as SNOWTH_UID with the host's docker group (DOCKER_GID in .env:
+  # `getent group docker`), on a network of its own that nothing else joins and that has no
+  # way out.
   docker-proxy:
+    <<: *hardening
     profiles: [docker-inventory]
-    image: tecnativa/docker-socket-proxy:v0.5.0
-    environment:
-      CONTAINERS: 1
-      NETWORKS: 1
-      INFO: 1
-      POST: 0
-      EVENTS: 0
+    image: snowth_my_net:${SNOWTH_VERSION:-latest}
+    user: "${SNOWTH_UID:-10001}:${SNOWTH_GID:-10001}"
+    group_add: ["${DOCKER_GID:-999}"]
+    command: ["docker-proxy", "--listen", "0.0.0.0", "--port", "2375"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    read_only: true
-    tmpfs:
-      - /run:rw,nosuid,nodev,size=8m
-      - /tmp:rw,nosuid,nodev,size=8m
-    cap_drop: [ALL]
-    security_opt:
-      - "no-new-privileges:true"
-    pids_limit: 64
+    networks: [inventory]
     restart: unless-stopped
-    # No "ports:": only the snowth and web containers, on this project's network, reach it.
+    pids_limit: 32
+    # No "ports:", no default network: only snowth and web, on `inventory`, reach it.
 
   # ------------------------------------------------------------------ test profile
   sim-access:
@@ -205,6 +202,10 @@ volumes:
   certs_web: {}        # the TLS certificate of the interface, generated on first start
 
 networks:
+  default: {}
+  # The Docker proxy's only network: internal (no route out), joined by snowth and web.
+  inventory:
+    internal: true
   testnet:
     ipam:
       config:

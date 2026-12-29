@@ -297,6 +297,14 @@ def test_the_page_lists_workloads_and_only_an_admin_manages(site_with_roles, tls
     admin, _jar = browser()
     with sign_in(admin, base, user="admin"):
         pass
+    with admin.open(base + "/workloads") as response:            # locked until confirmed
+        page = response.read().decode()
+    assert "manage=1" in page and tls_server[0] not in page and 'name="do"' not in page
+    with admin.open(base + "/integrations", form) as response:
+        assert 'action="/confirm"' in response.read().decode()   # nothing peeked yet
+    with admin.open(base + "/confirm", urllib.parse.urlencode(
+            {"password": test_web_roles.PASSWORD, "next": "/workloads"}).encode()) as response:
+        assert response.url.endswith("/workloads")
     with admin.open(base + "/integrations", form) as response:
         page = response.read().decode()
     fingerprint = tls_server[1].upper()
@@ -312,3 +320,73 @@ def test_the_page_lists_workloads_and_only_an_admin_manages(site_with_roles, tls
     with admin.open(base + "/workloads") as response:
         page = response.read().decode()
     assert "u@pve!t=x" not in page                             # the token is never shown again
+
+
+# --------------------------------------------------------------------------- the proxy
+
+
+def test_the_docker_proxy_answers_two_reads_trimmed_and_refuses_the_rest():
+    from snowth_my_net.integrations import proxy
+
+    upstream = Canned({"/info": {**DOCKER_INFO, "HttpProxy": "http://u:p@proxy:3128",
+                                 "RegistryConfig": {"x": 1}},
+                       "/containers/json": [{**CONTAINERS[0], "Mounts": [{"Source": "/etc"}],
+                                             "Command": "run --password=x"}]})
+    status, info = proxy.answer_for("/v1.43/info", "", upstream)
+    assert status == 200 and "HttpProxy" not in info and info["Name"] == "host1"
+    status, items = proxy.answer_for("/v1.40/containers/json", "all=1", upstream)
+    assert status == 200 and set(items[0]) == {"Id", "Names", "Image", "State", "Status",
+                                               "Ports", "Labels", "NetworkSettings"}
+    assert set(items[0]["Labels"]) == {"com.docker.compose.project",
+                                       "com.docker.compose.service"}
+    asked = list(upstream.asked)
+    for path, query in (("/v1.40/containers/" + "a" * 64 + "/json", ""),     # inspect: env vars
+                        ("/v1.40/containers/json", "all=1&filters=x"),
+                        ("/v1.40/volumes", ""), ("/v1.40/images/json", ""),
+                        ("/v1.40/networks", ""), ("/v1.40/../containers/json", "")):
+        assert proxy.answer_for(path, query, upstream)[0] == 403, path
+    assert upstream.asked == asked                              # the socket was never asked
+
+
+def test_the_docker_proxy_refuses_every_method_but_get(tmp_path):
+    import http.client
+
+    from snowth_my_net.integrations import proxy
+
+    server = proxy.ProxyServer(("127.0.0.1", 0), str(tmp_path / "no.sock"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for method in ("POST", "PUT", "DELETE"):
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+            conn.request(method, "/v1.40/containers/create", body=b"{}")
+            assert conn.getresponse().status == 403, method
+            conn.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("url", ["https://user:pass@h:8006", "https://h:8006/?token=x",
+                                 "https://h:8006#x", "https://:8006", "https://h:99999"])
+def test_an_integration_address_holds_no_secret(url):
+    assert any("scheme://host:port only" in e or "not a usable address" in e
+               for e in ProxmoxCfg("pve", url, token_file="t").check())
+
+
+def test_an_odd_proxmox_answer_is_that_integrations_error(tmp_path, monkeypatch):
+    loaded = loaded_at(tmp_path)
+    repo = build_state(tmp_path / "s3")
+
+    def read_one(loaded, integration):
+        raise KeyError("data")                                   # a shape nobody expected
+
+    monkeypatch.setattr(integrations_run, "read_one", read_one)
+    results = integrations_run.run(loaded, repo, 1000)
+    assert results[0].error == "unexpected answer (KeyError)"
+    weird = {"/nodes": {"data": ["not a dict", {"node": "pve1"}]},
+             "/cluster/resources": {"data": [7, {"type": "lxc", "vmid": 9, "node": "pve1",
+                                                 "status": "running"}]},
+             "/lxc/9/interfaces": {"data": [None, {"name": "eth0", "inet": "192.0.2.9/24"}]}}
+    found = proxmox.read(ProxmoxCfg("pve", "https://x:8006"), Canned(weird))
+    assert [w.kind for w in found] == ["node", "lxc"] and found[1].addresses[0]["ip"] == "192.0.2.9"
+    repo.conn.close()

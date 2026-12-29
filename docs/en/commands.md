@@ -96,6 +96,7 @@ writes waits for the state lock, up to `general.lock_wait`.
 | Command | What it does | Options |
 |---|---|---|
 | `services` | `scan`: find the services the hosts run (port scan, then the rules; `services.enabled`); `show`: list them; `label ADDRESS:PORT APPLICATION`: say which application one belongs to; `depend` / `undepend`: declare or remove a dependency between services | `--category`, `--kind` (`path` or `hub`), `--name`, `--force` (scan once though `services.enabled` is off), `--scheduled` (only when its time has come: what the scheduler runs every half hour), addresses |
+| `docker-proxy` | answer exactly `GET /containers/json` and `GET /info` of a Docker socket, trimmed of environments, mounts and labels, and refuse every other call (the `docker-inventory` Compose profile runs it) | `--listen`, `--port`, `--socket` |
 | `integrations` | `list`: the integrations (Docker, Podman, Proxmox VE), on or off, verified or not; `read`: read them now (each collect also reads the ones that are on) | the name of one |
 | `web` | serve the web interface | `--bind`, `--port`, `--trusted-proxy`, `--hash-password` (print the hash of a password, for an account whose password lives in a file) |
 | `web passwd` | set the password of a web account in place | the account, if there are several |

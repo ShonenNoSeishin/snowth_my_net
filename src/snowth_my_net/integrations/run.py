@@ -87,6 +87,11 @@ def run(loaded: LoadedConfig, repo, now: int, only: str | None = None) -> list[R
             log.warning("integration %s: %s", integration.name, exc)
             results.append(result)
             continue
+        except Exception as exc:              # an answer of a shape nobody expected
+            result.error = f"unexpected answer ({type(exc).__name__})"
+            log.exception("integration %s: unexpected failure", integration.name)
+            results.append(result)
+            continue
         repo.save_workloads(integration.source, found, now)
         result.workloads = sum(1 for w in found if w.kind != "node")
         if integration.kind == "docker":

@@ -13,7 +13,8 @@ or `snowth_my_net integrations read`, reads them at once.
 
 ## Adding one from the interface
 
-On the *Containers & VMs* page, as an admin (with `web.actions`), *Add an integration*:
+On the *Containers & VMs* page, as an admin (with `web.actions`), *Manage the integrations*
+asks for the password again (fifteen minutes, as for the SNMP page); then *Add an integration*:
 
 1. Choose the kind and type the address, then *Next*.
 2. For an `https://` address, the page shows the certificate the server presents: its SHA-256
@@ -67,9 +68,13 @@ integrations:
 ## Docker and Podman
 
 **The Docker socket is root on its host**, read-only mount or not: whoever reaches it can start
-a privileged container. Never give it to snowth directly. The Compose stack ships a proxy that
-lets through the three reads snowth needs (containers, networks, engine info) and refuses every
-other call:
+a privileged container. Never give it to snowth directly. A general-purpose socket proxy that
+allows "containers" is not enough either: it lets `GET /containers/<id>/json` through, whose
+answer holds every environment variable of a container (passwords, tokens). The Compose stack
+ships its own (`snowth_my_net docker-proxy`): it answers exactly `GET /containers/json` and
+`GET /info`, trimmed of environments, mounts and labels, refuses everything else, runs as
+`SNOWTH_UID` with the host's docker group (`DOCKER_GID` in `.env`), on an internal network that
+only snowth and the interface join:
 
 ```bash
 docker compose --profile docker-inventory up -d

@@ -416,6 +416,24 @@ class ServicesCfg:
         return errs
 
 
+def _plain_url(url: str, where: str) -> list[str]:
+    """No user, password, query or fragment in an integration's address: a token belongs in
+    its own file, and an address is shown and logged."""
+    from urllib.parse import urlparse
+
+    if url.startswith("unix:///"):
+        return [] if "?" not in url and "#" not in url else [f"{where}: a socket path only"]
+    try:
+        parsed = urlparse(url)
+        _port = parsed.port                           # raises on a bad port
+    except ValueError:
+        return [f"{where}: not a usable address"]
+    if parsed.username or parsed.password or parsed.query or parsed.fragment or not (
+            parsed.hostname):
+        return [f"{where}: scheme://host:port only (no user, password, query or fragment)"]
+    return []
+
+
 @dataclass
 class DockerCfg:
     """One Docker or Podman engine, read through its API (``/containers/json``, ``/networks``).
@@ -439,6 +457,7 @@ class DockerCfg:
             errs.append(f"integrations.docker: name {self.name!r} must be a short lower case word")
         if not self.url.startswith(("unix:///", "http://", "https://")):
             errs.append(f"integrations.docker[{self.name}].url: unix://, http:// or https://")
+        errs += _plain_url(self.url, f"integrations.docker[{self.name}].url")
         if bool(self.cert_file) != bool(self.key_file):
             errs.append(f"integrations.docker[{self.name}]: cert_file and key_file go together")
         return errs
@@ -466,6 +485,7 @@ class ProxmoxCfg:
             errs.append(f"integrations.proxmox: name {self.name!r} must be a short lower case word")
         if not self.url.startswith("https://"):
             errs.append(f"{where}.url: https:// only (the API token travels with every request)")
+        errs += _plain_url(self.url, f"{where}.url")
         if not (self.token_file or self.token_env):
             errs.append(f"{where}: token_file or token_env is needed")
         if self.fingerprint and self.ca_file:
