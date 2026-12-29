@@ -580,7 +580,8 @@ class Site:
                     f'<span class="count" id="count">{esc(count)}</span>'
                     f'{columns}<span class="views">{views}</span>{extra}</div>'
                     + (f'<p class="note">{esc(table.note)}</p>' if table.note else ""))
-        stacked = ' class="stack"' if active == "/unreachable" else ""
+        stacked = {"/unreachable": ' class="stack"',
+                   "/workloads": ' class="dense"'}.get(active, "")
         table_html = (f'<div class="wrap"><table id="rows"{stacked}><thead><tr>{head}</tr></thead>'
                       f'<tbody>{"".join(body)}</tbody></table></div>')
         return self.shell(active, title, before + warning + panel + controls + table_html,
@@ -743,7 +744,7 @@ class Site:
             checked = " checked" if chosen.intensity == name else ""
             said = (t("svc.guess", addresses=guess.addresses,
                       connections=f"{guess.connections:,}".replace(",", " "),
-                      minutes=guess.minutes) if guess.addresses else t("svc.guess_none"))
+                      duration=duration(guess.minutes)) if guess.addresses else t("svc.guess_none"))
             cards.append(
                 f'<label class="card"><input type="radio" name="intensity" value="{name}"'
                 f'{checked}><span class="title">{esc(t("svc.intensity." + name))}</span>'
@@ -1812,6 +1813,14 @@ class Site:
         if name == "report.html":
             return HTTPStatus.OK, REPORT_TYPE, data
         return HTTPStatus.OK, CONTENT_TYPES.get(Path(name).suffix, "application/octet-stream"), data
+
+
+def duration(minutes: int) -> str:
+    """``45 min``, ``3 h``: a figure to weigh, not to time."""
+    if minutes < 120:
+        return f"{minutes} min"
+    hours = round(minutes / 60)
+    return f"{hours} h"
 
 
 def _shown(url: str) -> str:

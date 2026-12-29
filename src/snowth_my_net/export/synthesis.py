@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 from collections import Counter
+from dataclasses import dataclass
 
 from snowth_my_net import __version__
 from snowth_my_net.clock import local_time, local_zone
@@ -18,6 +19,10 @@ from snowth_my_net.i18n import Translator, detect_language
 from snowth_my_net.state.repo import Repo
 
 BOX_W, BOX_H = 170, 44
+COLUMN = 190                         # from one box to the next on a row
+ROW = BOX_H + 30                     # from one row of a layer to the next
+LANE = 4                             # in a corridor, links leaving and arriving keep apart
+PER_ROW = 6                          # boxes on a row: what fits a page at its natural size
 MAX_ROWS = 2000                      # per table: a report stays a document, not a database dump
 
 
@@ -44,36 +49,97 @@ def _cell(value) -> str:
 def _table(table, limit: int = MAX_ROWS) -> str:
     if not table.rows:
         return f'<p class="empty">{esc(table.empty)}</p>'
-    head = "".join(f"<th>{esc(label)}</th>" for label, _kind in table.columns)
-    body = "".join("<tr>" + "".join(f"<td>{_cell(v)}</td>" for v in row) + "</tr>"
+    keys = table.keys or [None] * len(table.columns)
+    css = [f' class="c-{key}"' if key else "" for key in keys]
+    head = "".join(f"<th{c}>{esc(label)}</th>" for (label, _kind), c in
+                   zip(table.columns, css, strict=True))
+    body = "".join("<tr>" + "".join(f"<td{c}>{_cell(v)}</td>" for v, c in
+                                    zip(row, css, strict=True)) + "</tr>"
                    for row in table.rows[:limit])
     cut = (f'<p class="note">{len(table.rows) - limit} more row(s) in the CSV files.</p>'
            if len(table.rows) > limit else "")
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>{cut}"
 
 
+@dataclass(frozen=True)
+class Place:
+    x: float
+    y: float
+    group: int                       # its layer on the page, from the top
+    top: float                       # of the first row of that layer
+    bottom: float                    # of its last row
+    rows: int
+
+
+def _arrange(nodes: dict[str, dict]) -> dict[str, Place]:
+    """Where each box goes: the layers of the Topology page, folded to the width of a page.
+
+    A layer of ten switches on one line has to be shrunk until no name can be read. Here a layer
+    takes as many rows as it needs, on one grid, so that the corridors between its columns line
+    up and a link reaches a lower row without passing behind a box (see ``_route``).
+    """
+    layers: dict[tuple[int, int], list[dict]] = {}
+    for n in nodes.values():
+        alone = n["layer"] < 0
+        layers.setdefault((1 << 30, 0) if alone else (n["network"], n["layer"]), []).append(n)
+    placed: dict[str, Place] = {}
+    y = 0.0
+    for group, key in enumerate(sorted(layers)):
+        members = sorted(layers[key], key=lambda n: (n["y"], n["x"]))
+        rows = -(-len(members) // PER_ROW)
+        middle = (min(len(members), PER_ROW) - 1) / 2
+        last = y + (rows - 1) * ROW
+        for i, n in enumerate(members):
+            placed[n["id"]] = Place((i % PER_ROW - middle) * COLUMN, y + i // PER_ROW * ROW,
+                                    group, y - BOX_H / 2, last + BOX_H / 2, rows)
+        y = last + BOX_H + 70
+    return placed
+
+
+def _route(a: Place, b: Place, shift: float) -> list[tuple[float, float]]:
+    """The points of a link, from the upper box to the lower one, through the corridors: a line
+    that passed behind a third box would read as a cable to it."""
+    if (a.y, a.x) > (b.y, b.x):
+        a, b = b, a
+    ax, bx = a.x + shift, b.x + shift
+    under, over = a.y + BOX_H / 2, b.y - BOX_H / 2
+    if a.y == b.y:                                       # side by side: under the row
+        return [(ax, under), (ax, under + 9), (bx, under + 9), (bx, under)]
+    points = [(ax, under)]
+    if a.group != b.group and a.bottom > under:          # rows of its own layer to go past
+        corridor = a.x + (COLUMN / 2 if b.x >= a.x else -COLUMN / 2) - LANE + shift
+        points += [(corridor, under + 9), (corridor, a.bottom + 9)]
+    first = b.top if a.group != b.group else under + ROW - BOX_H
+    if over > first:                                     # rows above it in its layer
+        corridor = b.x + (COLUMN / 2 if a.x >= b.x else -COLUMN / 2) + LANE + shift
+        points += [(corridor, first - 9), (corridor, over - 9)]
+    return [*points, (bx, over)]
+
+
 def _svg(top) -> str:
-    """The Topology page's drawing, as a static picture."""
+    """The Topology page's drawing, as a static picture at its natural size: the names are read
+    without zooming, and a narrow screen scrolls it rather than shrinking it."""
     nodes = {n["id"]: n for n in top.data["nodes"]}
     if not nodes:
         return ""
-    xs = [n["x"] for n in nodes.values()]
-    ys = [n["y"] for n in nodes.values()]
-    left, right = min(xs) - BOX_W, max(xs) + BOX_W
-    upper, lower = min(ys) - BOX_H, max(ys) + BOX_H
+    at = _arrange(nodes)
+    xs = [p.x for p in at.values()]
+    ys = [p.y for p in at.values()]
+    left, right = min(xs) - BOX_W / 2 - 24, max(xs) + BOX_W / 2 + 24
+    upper, lower = min(ys) - BOX_H / 2 - 12, max(ys) + BOX_H / 2 + 12
     width, height = right - left, lower - upper
     lines = []
     for e in top.data["edges"]:
-        a, b = nodes.get(e["a"]), nodes.get(e["b"])
-        if a is None or b is None:
+        if e["a"] not in at or e["b"] not in at:
             continue
-        offset = (e.get("i", 0) - (e.get("n", 1) - 1) / 2) * 6
+        a, b = nodes[e["a"]], nodes[e["b"]]
+        shift = (e.get("i", 0) - (e.get("n", 1) - 1) / 2) * 5
         title = f'{a["label"]} {e["ap"]} — {b["label"]} {e["bp"]} ({e["proto"]})'
-        lines.append(f'<line x1="{a["x"] + offset:.0f}" y1="{a["y"]:.0f}" '
-                     f'x2="{b["x"] + offset:.0f}" y2="{b["y"]:.0f}"><title>{esc(title)}'
-                     "</title></line>")
+        points = " ".join(f"{x:.0f},{y:.0f}" for x, y in _route(at[e["a"]], at[e["b"]], shift))
+        lines.append(f'<polyline points="{points}"><title>{esc(title)}</title></polyline>')
     boxes = []
     for n in nodes.values():
+        x, y = at[n["id"]].x, at[n["id"]].y
         kind = "device" if n["kind"] == "device" else "external"
         css = f'{kind} t-{esc(n["type"] or "other")}'
         label = n["label"] if len(n["label"]) <= 24 else n["label"][:23] + "…"
@@ -81,13 +147,15 @@ def _svg(top) -> str:
         boxes.append(
             f'<g class="{css}"><title>{esc(n["label"])} {esc(n.get("ip", ""))} '
             f'{esc(n.get("vendor", ""))} {esc(n.get("model", ""))}</title>'
-            f'<rect x="{n["x"] - BOX_W / 2:.0f}" y="{n["y"] - BOX_H / 2:.0f}" width="{BOX_W}" '
+            f'<rect x="{x - BOX_W / 2:.0f}" y="{y - BOX_H / 2:.0f}" width="{BOX_W}" '
             f'height="{BOX_H}" rx="6"/>'
-            f'<text x="{n["x"]:.0f}" y="{n["y"] - 3:.0f}">{esc(label)}</text>'
-            f'<text class="sub" x="{n["x"]:.0f}" y="{n["y"] + 13:.0f}">{esc(sub)}</text></g>')
-    return (f'<svg class="topology" viewBox="{left:.0f} {upper:.0f} {width:.0f} {height:.0f}" '
+            f'<text x="{x:.0f}" y="{y - 3 if sub else y + 4:.0f}">{esc(label)}</text>'
+            + (f'<text class="sub" x="{x:.0f}" y="{y + 13:.0f}">{esc(sub)}</text>' if sub else "")
+            + "</g>")
+    return (f'<div class="drawing"><svg class="topology" width="{width:.0f}" '
+            f'height="{height:.0f}" viewBox="{left:.0f} {upper:.0f} {width:.0f} {height:.0f}" '
             f'role="img" xmlns="http://www.w3.org/2000/svg">'
-            f'<g class="links">{"".join(lines)}</g>{"".join(boxes)}</svg>')
+            f'<g class="links">{"".join(lines)}</g>{"".join(boxes)}</svg></div>')
 
 
 def render(loaded: LoadedConfig, repo: Repo, now: int, t: Translator | None = None) -> str:
@@ -184,7 +252,13 @@ def render(loaded: LoadedConfig, repo: Repo, now: int, t: Translator | None = No
 
 STYLE = """
 :root { --text: #16222d; --muted: #566676; --line: #d3d9df; --panel: #fbfcfd; --bg: #eceff2;
-  --accent: #0b7285; --ok: #1e7d34; --bad: #b3261e; --warn: #8f5d00; color-scheme: light; }
+  --accent: #0b7285; --card: #fff; --stripe: #f4f6f8; --link: #8a99a8; --router: #6741d9;
+  --firewall: #c92a2a; --wireless: #e67700; --server: #2b8a3e; color-scheme: light; }
+@media screen and (prefers-color-scheme: dark) {
+  :root { --text: #e2e8ee; --muted: #91a0af; --line: #26333e; --panel: #172029; --bg: #0f151b;
+    --accent: #5cc4d6; --card: #111920; --stripe: #1a242d; --link: #61707e; --router: #b197fc;
+    --firewall: #ff8787; --wireless: #ffc078; --server: #8ce99a; color-scheme: dark; }
+}
 * { box-sizing: border-box; }
 body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text); background: var(--bg); }
@@ -201,32 +275,38 @@ nav a { color: var(--accent); text-decoration: none; }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   padding: 18px 20px; margin: 18px 0; overflow-x: auto; break-inside: avoid-page; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-.tile { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #fff; }
+.tile { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--card); }
 .tile .n { display: block; font-size: 26px; font-weight: 650; }
 .tile .l { color: var(--muted); font-size: 12px; }
 table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 th { text-align: left; font-size: 11px; letter-spacing: .04em; color: var(--muted);
   text-transform: uppercase; border-bottom: 1px solid var(--line); padding: 6px 8px; }
 td { border-bottom: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
-tr:nth-child(even) td { background: #f4f6f8; }
+tr:nth-child(even) td { background: var(--stripe); }
+.c-seen, .c-first_seen, .c-ip, .c-mac, .c-port { white-space: nowrap; }
+.c-status, .c-why { min-width: 17em; }
+.c-image, .c-product { overflow-wrap: anywhere; min-width: 11em; }
 .cols { display: flex; flex-wrap: wrap; gap: 24px; margin: 0 0 14px; }
 ul { margin: 0; padding-left: 18px; }
 ul.inline { display: flex; flex-wrap: wrap; gap: 4px 18px; list-style: none; padding: 0;
   margin: 0 0 10px; }
 .empty { color: var(--muted); }
 details summary { cursor: pointer; color: var(--accent); margin: 8px 0; }
-svg.topology { width: 100%; height: auto; max-height: 900px; background: #fff;
-  border: 1px solid var(--line); border-radius: 6px; }
-svg .links line { stroke: #8a99a8; stroke-width: 2; }
-svg rect { fill: #fff; stroke: var(--accent); stroke-width: 1.5; }
-svg .external rect { stroke-dasharray: 5 4; stroke: #8a99a8; }
-svg .t-router rect { stroke: #6741d9; } svg .t-firewall rect { stroke: #c92a2a; }
-svg .t-wireless rect { stroke: #e67700; } svg .t-server rect { stroke: #2b8a3e; }
+.drawing { overflow-x: auto; background: var(--card); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px; }
+svg.topology { display: block; margin: 0 auto; }
+svg .links polyline { fill: none; stroke: var(--link); stroke-width: 1.5; }
+svg rect { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+svg .external rect { stroke-dasharray: 5 4; stroke: var(--link); }
+svg .t-router rect { stroke: var(--router); } svg .t-firewall rect { stroke: var(--firewall); }
+svg .t-wireless rect { stroke: var(--wireless); } svg .t-server rect { stroke: var(--server); }
 svg text { font: 12px system-ui, sans-serif; text-anchor: middle; fill: var(--text); }
-svg text.sub { font-size: 10px; fill: var(--muted); }
+svg text.sub { font-size: 11px; fill: var(--muted); }
 footer { padding: 6px 24px 30px; }
 @media print {
   body { background: #fff; } nav { display: none; }
+  .drawing { overflow: visible; border: 0; padding: 0; }
+  svg.topology { max-width: 100%; height: auto; }
   section { border: 0; padding: 0; margin: 0 0 18px; break-inside: auto; }
   details > summary { display: none; } details > * { display: block; }
 }

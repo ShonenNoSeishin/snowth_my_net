@@ -86,6 +86,10 @@ certificate (`https://host:2376`, `ca_file`, `cert_file`, `key_file`), or run th
 there behind a firewall. Podman's compatible API (`podman system service`) answers the same
 calls.
 
+Once an image is rebuilt, Docker lists the containers made from the old one by a digest
+(`sha256:…`). The name is then read from the container itself; the proxy does that on its own
+side and hands out the name alone.
+
 Of a container's labels, only the Compose project and service are kept: the others hold host
 paths and build details a report should not carry.
 

@@ -54,6 +54,11 @@ def host_names(view, devices: list, names: dict) -> tuple[dict[str, str], dict[s
 def rows(loaded: LoadedConfig, repo: Repo, view, devices: list, names: dict,
          now: int) -> list[ServiceRow]:
     hosts, macs = host_names(view, devices, names)
+    # An address only an integration knows (a container, a VM, a Docker host) has its name there.
+    for w in repo.workloads():
+        for address in w["addresses"]:
+            if address.get("ip") and not hosts.get(address["ip"]):
+                hosts[address["ip"]] = w["name"]
     stale = now - loaded.cfg.services.stale_after
     return [ServiceRow(r["address"], hosts.get(r["address"], ""), macs.get(r["address"], ""),
                        r["port"], r["proto"], r["definition"], r["name"], r["category"],

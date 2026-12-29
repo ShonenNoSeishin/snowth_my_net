@@ -42,12 +42,32 @@ def client_for(cfg: DockerCfg, secrets_dir) -> Client:
     return Client(cfg.url, {}, ca_file=secret(cfg.ca_file), client_cert=cert)
 
 
+def name_images(items: list, client: Client) -> None:
+    """Replace, in place, an image given as ``sha256:…`` by the name the container was made
+    from. The list says the digest once the tag has moved to a newer image (a rebuild); only
+    the inspection still holds the name. Its answer also holds the environment: one field is
+    read and the rest dropped here. An engine or a proxy that refuses it leaves a short digest.
+    """
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict) or not str(item.get("Image") or "").startswith("sha256:"):
+            continue
+        name = ""
+        try:
+            detail = client.get(f"/{API}/containers/{item.get('Id')}/json")
+            name = str((detail.get("Config") or {}).get("Image") or "")
+        except (IntegrationError, AttributeError):
+            pass
+        item["Image"] = name if name and not name.startswith("sha256:") else str(
+            item["Image"])[:19]
+
+
 def read(cfg: DockerCfg, client: Client) -> list[Workload]:
     """Every container of the engine, running or not, plus the engine itself as a node."""
     info = client.get(f"/{API}/info")
     containers = client.get(f"/{API}/containers/json", {"all": "1"})
     if not isinstance(info, dict) or not isinstance(containers, list):
         raise IntegrationError(f"docker {cfg.name}: an answer of an unexpected shape")
+    name_images(containers, client)
     engine = str(info.get("Name") or cfg.name)
     found = [Workload(f"engine:{engine}", "node", engine, "", "running",
                       f"{info.get('OperatingSystem') or ''}".strip(), "",

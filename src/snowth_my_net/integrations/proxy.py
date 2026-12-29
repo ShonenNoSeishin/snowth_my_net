@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from snowth_my_net.integrations.client import Client, IntegrationError
+from snowth_my_net.integrations.docker import name_images
 
 VERSION = re.compile(r"^/v\d+\.\d+(/.*)$")
 INFO_FIELDS = ("Name", "ServerVersion", "OperatingSystem", "NCPU", "MemTotal", "Containers")
@@ -54,8 +55,9 @@ def answer_for(path: str, query: str, upstream: Client) -> tuple[int, object]:
     if route == "/info" and not query:
         return HTTPStatus.OK, trim_info(upstream.get("/v1.40/info"))
     if route == "/containers/json" and parse_qs(query) in ({}, {"all": ["1"]}):
-        return HTTPStatus.OK, trim_containers(upstream.get("/v1.40/containers/json",
-                                                           {"all": "1"}))
+        items = upstream.get("/v1.40/containers/json", {"all": "1"})
+        name_images(items, upstream)       # inspected on this side: only the name goes out
+        return HTTPStatus.OK, trim_containers(items)
     return HTTPStatus.FORBIDDEN, {"message": "refused by the snowth_my_net docker proxy"}
 
 

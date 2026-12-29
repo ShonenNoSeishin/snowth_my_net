@@ -34,7 +34,7 @@ EN = Translator("en")
      "pas de réponse (aucun identifiant dont la portée couvre cette adresse)"),
     ("it announces no management address", "aucune adresse d'administration"),
     ("capabilities phone,station: a phone, a station or an endpoint is never polled",
-     "capacités phone,station : un téléphone"),
+     "capacités phone, poste : un téléphone"),
     ("outside discovery.allowed; excluded", "hors de discovery.allowed; exclue"),
 ])
 def test_the_reasons_read_in_french(stored, expected):

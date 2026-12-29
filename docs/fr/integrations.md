@@ -87,6 +87,10 @@ certificat client (`https://host:2376`, `ca_file`, `cert_file`, `key_file`), ou 
 même proxy là-bas derrière un pare-feu. L'API compatible de Podman (`podman system service`)
 répond aux mêmes appels.
 
+Quand une image est reconstruite, Docker liste les conteneurs issus de l'ancienne par une
+empreinte (`sha256:…`). Le nom est alors lu sur le conteneur lui-même ; le proxy le fait de son
+côté et ne transmet que le nom.
+
 Des étiquettes d'un conteneur, seuls le projet et le service Compose sont gardés : les autres
 contiennent des chemins de l'hôte et des détails de construction qu'un rapport n'a pas à porter.
 

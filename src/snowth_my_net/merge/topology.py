@@ -8,6 +8,9 @@
   telephone never does (IP phones announce ``bridge`` for their built-in PC port), nor does an
   access point when ``ap_ports_are_access``.
 * A physical link seen from both ends, and by both LLDP and CDP, is one link.
+* Some switches (HPE ArubaOS-Switch) give, in their CDP table, the MAC of a neighbour where its
+  name belongs. That MAC is compared with the chassis id LLDP states: the same one is the same
+  neighbour, under the name LLDP gives.
 """
 
 from __future__ import annotations
@@ -70,6 +73,27 @@ class ResolvedNeighbor:
         return "telephone" in self.obs.caps or not (self.obs.caps & INFRA_CAPS)
 
 
+def announced_mac(n: NeighborObs) -> str:
+    """The MAC a neighbour identifies itself by: its chassis id, or a name that is one."""
+    return normalize_mac(n.chassis_id) or normalize_mac(n.sys_name) or ""
+
+
+def has_name(n: NeighborObs) -> bool:
+    return bool(n.sys_name) and not normalize_mac(n.sys_name)
+
+
+def names_of_macs(neighbors: list[NeighborObs]) -> dict[str, str]:
+    """``{MAC: name}`` for the MACs announced with one name. A MAC announced under several names
+    is left out: which one is right is not for this tool to decide."""
+    found: dict[str, dict[str, str]] = {}
+    for n in neighbors:
+        mac = announced_mac(n)
+        if mac and has_name(n):
+            found.setdefault(mac, {}).setdefault(_first_label(n.sys_name),
+                                                 n.sys_name.split(".", 1)[0])
+    return {mac: next(iter(names.values())) for mac, names in found.items() if len(names) == 1}
+
+
 def _first_label(name: str) -> str:
     return name.split(".", 1)[0].strip().casefold()
 
@@ -97,7 +121,7 @@ class DeviceIndex:
         for address in n.mgmt_addresses:
             if address in self.by_address:
                 return self.by_address[address]
-        mac = normalize_mac(n.chassis_id) if n.chassis_id else None
+        mac = announced_mac(n)
         if mac and mac in self.by_mac:
             return self.by_mac[mac]
         if n.sys_name:
@@ -124,6 +148,7 @@ def resolve_neighbors(neighbors: list[NeighborObs], index: DeviceIndex,
                       port_name) -> list[ResolvedNeighbor]:
     """``port_name(device_id, ifindex)`` renders a resolved remote port."""
     result = []
+    known = names_of_macs(neighbors)
     for n in neighbors:
         remote = index.device_of(n)
         if remote == n.device_id:
@@ -131,6 +156,8 @@ def resolve_neighbors(neighbors: list[NeighborObs], index: DeviceIndex,
         remote_ifindex = index.port_of(remote, n) if remote is not None else None
         if remote is not None:
             name = index.devices[remote].name
+        elif not has_name(n) and announced_mac(n) in known:
+            name = known[announced_mac(n)]
         else:
             name = (n.sys_name.split(".", 1)[0] if n.sys_name else "") or n.chassis_id or "?"
         if remote is not None and remote_ifindex is not None:

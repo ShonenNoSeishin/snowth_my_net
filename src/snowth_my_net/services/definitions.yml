@@ -37,7 +37,7 @@ definitions:
   # ------------------------------------------------------------------ web
   - {id: http, name: Web server, category: web, ports: [80, 8000, 8008, 8080, 8081, 8888], nmap: [http, http-alt, http-proxy], protocol: true}
   - {id: https, name: Web server (TLS), category: web, ports: [443, 8443, 9443], nmap: [https, ssl/http, https-alt], protocol: true}
-  - {id: nginx, name: nginx, category: web, product: ["nginx"], server: ["^nginx"], image: ["(^|/)nginx(-unprivileged)?(:|$)"]}
+  - {id: nginx, name: nginx, category: web, product: ["nginx"], server: ["^nginx"], image: ["(^|[/_-])nginx(-unprivileged)?(:|$)"]}
   - {id: apache, name: Apache httpd, category: web, product: ["apache httpd"], server: ["^apache"], image: ["(^|/)httpd(:|$)"]}
   - {id: iis, name: Microsoft IIS, category: web, product: ["microsoft iis"], server: ["microsoft-iis"]}
   - {id: tomcat, name: Apache Tomcat, category: web, product: ["tomcat", "coyote"], title: ["apache tomcat"]}

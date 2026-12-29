@@ -478,7 +478,8 @@ def services(loaded: LoadedConfig, repo: Repo, now: int, t, view_name: str = "",
         host = Cell(r.host, href="/node?mac=" + quote(r.mac, safe=":")) if r.mac else r.host
         what = " ".join(x for x in (r.product, r.version) if x)
         rows.append([r.address, host, Cell(str(r.port), note=r.proto), Cell(
-            r.name, title=r.evidence, tone="" if r.rule else "dim"),
+            t(f"svc.name.{r.rule}", default=r.name), title=r.evidence,
+            tone="" if r.rule else "dim"),
             Cell(t(f"svc.cat.{r.category}", default=r.category),
                  href=f"/services?category={quote(r.category)}"),
             Cell(t(f"svc.conf.{r.confidence}", default=r.confidence), title=r.evidence,

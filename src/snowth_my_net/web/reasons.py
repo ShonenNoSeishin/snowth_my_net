@@ -43,6 +43,9 @@ def say(text: str, t) -> str:
         if found is None:
             continue
         values = found.groupdict()
+        if "caps" in values:
+            values["caps"] = ", ".join(t(f"cap.{c}", default=c)
+                                       for c in values["caps"].split(","))
         if "detail" in values:
             values["detail"] = _detail(values["detail"], t)
         return t(key, **values)

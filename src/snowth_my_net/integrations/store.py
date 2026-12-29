@@ -75,6 +75,15 @@ def _write(loaded: LoadedConfig, data: dict) -> None:
         raise
 
 
+def _build(kind: str, values: dict) -> DockerCfg | ProxmoxCfg:
+    """The settings of an integration of the interface, when it is added as when it is read
+    back. Its token is a file of its own (``token_of``): the marker says there is one, or the
+    check of a Proxmox integration would ask for the configuration's ``token_file``."""
+    if kind == "docker":
+        return DockerCfg(**values)
+    return ProxmoxCfg(**{**values, "token_file": "(interface)"})
+
+
 def every(loaded: LoadedConfig) -> list[Integration]:
     """All integrations, configured first, each with whether it is on."""
     data = _read(loaded)
@@ -88,7 +97,7 @@ def every(loaded: LoadedConfig) -> list[Integration]:
             continue
         values = {k: v for k, v in item.items() if k not in ("kind", "enabled")}
         try:
-            cfg = DockerCfg(**values) if kind == "docker" else ProxmoxCfg(**values)
+            cfg = _build(kind, values)
         except TypeError:
             continue
         found.append(Integration(kind, cfg, "interface", bool(item.get("enabled", True)),
@@ -125,8 +134,7 @@ def add(loaded: LoadedConfig, kind: str, values: dict, token: str = "") -> Integ
         raise ValueError("name: lower case letters, digits, _ -")
     if name in {i.name for i in every(loaded)}:
         raise ValueError(f"an integration named {name} exists already")
-    cfg = DockerCfg(**values) if kind == "docker" else ProxmoxCfg(
-        **values, token_file="(interface)")  # noqa: S106 - a marker, the token is its own file
+    cfg = _build(kind, values)
     problems = cfg.check()
     if problems:
         raise ValueError("; ".join(problems))

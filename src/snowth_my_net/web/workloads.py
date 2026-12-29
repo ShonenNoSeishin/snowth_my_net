@@ -174,7 +174,8 @@ def add_form(t, peeked, draft: dict) -> str:
                   f'<input type="hidden" name="url" value="{esc(url)}">{cert}'
                   f'<label>{esc(t("wl.add.name"))} <input name="name" required maxlength="32" '
                   f'value="{esc(draft.get("name", ""))}" '
-                  f'placeholder="pve"></label>{token}{host}{trust}'
+                  f'placeholder="{"pve" if kind == "proxmox" else "docker"}"></label>'
+                  f'{token}{host}{trust}'
                   f'<button type="submit" class="primary">{esc(t("wl.add.save"))}</button>'
                   f"</form>")
     error = (f'<p class="state notice failed" role="alert">{esc(draft["error"])}</p>'
