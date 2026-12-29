@@ -231,6 +231,7 @@ reconnaissance. Only what `discovery` may query is scanned, at a capped rate, at
 | Key | Default | Description |
 |---|---|---|
 | `export.files` | all but `ports` | `devices`, `nodes`, `links`, `ports`, `snapshot`, `map`, `services`. `ports` (`ports.csv`, one row per port) is written only when listed; `services` (`services.csv`) whenever `services.enabled`. |
+| `export.report` | `true` | Write `report.html` with the other files: the whole network on one page (overview, topology, devices, services, links, unreachable, nodes), one file with no script, to read, send or print. |
 | `export.allow_empty` | `[]` | CSV files allowed to have no data row. Otherwise an empty CSV is neither written over the previous one nor pushed, and the command exits 1. |
 | `export.csv.line_terminator` | `crlf` | `crlf` (RFC 4180) or `lf`. |
 | `export.csv.formula_safe` | `true` | A text cell starting with `=`, `+`, `-` or `@` (a name a host announced) gets a leading apostrophe, so a spreadsheet never runs it. `false` for an importer that cannot take it. |

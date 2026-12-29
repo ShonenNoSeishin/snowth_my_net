@@ -141,6 +141,7 @@ oui:
 
 export:
   files: [devices, nodes, links, snapshot, map]
+  report: true                     # report.html: the whole network on one page, to send or print
   allow_empty: []                  # CSV files allowed to have no data row
   csv:
     line_terminator: crlf          # crlf (RFC 4180) | lf

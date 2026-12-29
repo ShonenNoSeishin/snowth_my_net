@@ -1475,11 +1475,13 @@ def _service_key(text: str) -> tuple[str, int, str]:
     if text.endswith(("/tcp", "/udp")):
         text, proto = text[:-4], text[-3:]
     address, _, port = text.rpartition(":")
-    address = address.strip("[]")
     try:
-        ipaddress.ip_address(address)
+        ip = ipaddress.ip_address(address.strip("[]"))
     except ValueError:
         raise ManualError(f"{text!r}: expected ADDRESS:PORT, e.g. 192.0.2.10:443") from None
+    if getattr(ip, "scope_id", None):
+        raise ManualError(f"{text!r}: an address with a zone (%…) is not a service address")
+    address = str(ip)
     if not port.isdigit() or not 0 < int(port) < 65536:
         raise ManualError(f"{text!r}: the port must be 1 to 65535")
     return address, int(port), proto

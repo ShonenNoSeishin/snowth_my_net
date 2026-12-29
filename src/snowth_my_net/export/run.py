@@ -28,7 +28,7 @@ from snowth_my_net.state.repo import DAY, Repo
 log = get_logger("export")
 
 # Outputs implemented so far; the others arrive with their phase.
-IMPLEMENTED = {"devices", "nodes", "links", "ports", "snapshot", "map", "services"}
+IMPLEMENTED = {"devices", "nodes", "links", "ports", "snapshot", "map", "services", "report"}
 
 
 @dataclass
@@ -195,6 +195,8 @@ def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
     # The service scan adds its file to the usual ones; the others never change shape for it.
     if only is None and cfg.services.enabled and "services" not in wanted:
         wanted.append("services")
+    if only is None and cfg.export.report and "report" not in wanted:
+        wanted.append("report")              # last: it reads what the others are made of
     for name in wanted:
         if name not in IMPLEMENTED:
             result.pending.append(name)
@@ -214,6 +216,10 @@ def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
                 outputs.append((out_dir / "links.csv", links_csv(loaded, views)))
             elif name == "ports":
                 outputs.append((out_dir / "ports.csv", ports_csv(loaded, repo, views, devices)))
+            elif name == "report":
+                from snowth_my_net.export.synthesis import render
+
+                outputs.append((out_dir / "report.html", render(loaded, repo, now).encode()))
             elif name == "services":
                 outputs.append((out_dir / "services.csv", services_csv(
                     loaded, repo, views, devices, names, now)))

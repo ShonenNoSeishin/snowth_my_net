@@ -275,7 +275,8 @@ def test_a_service_is_written_address_colon_port(text, expected):
     assert _service_key(text) == expected
 
 
-@pytest.mark.parametrize("text", ["host:22", "192.0.2.1:0", "192.0.2.1:http", "192.0.2.1"])
+@pytest.mark.parametrize("text", ["host:22", "192.0.2.1:0", "192.0.2.1:http", "192.0.2.1",
+                                  "[fe80::1%eth0\nINFO forged]:22"])
 def test_a_bad_service_key_is_refused(text):
     from snowth_my_net.cli import _service_key
     from snowth_my_net.config.manual import ManualError
@@ -335,7 +336,48 @@ def test_only_an_operator_labels_a_service(site_with_roles):
     repo = Repo(open_db(site.loaded.paths.state_file, readonly=True))
     assert repo.services("192.0.2.50")[0]["application"] == "Supervision"
     repo.conn.close()
-    bad = urllib.parse.urlencode({"mac": "nope", "name": "x"}).encode()
-    with pytest.raises(urllib.error.HTTPError) as refused:
-        operator.open(base + "/service-label", bad)
-    assert refused.value.code == HTTPStatus.BAD_REQUEST
+    for key in ("nope", "fe80::1%eth0\nINFO forged:22/tcp", "192.0.2.50:443/sctp"):
+        bad = urllib.parse.urlencode({"mac": key, "name": "x"}).encode()
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            operator.open(base + "/service-label", bad)
+        assert refused.value.code == HTTPStatus.BAD_REQUEST
+
+
+# --------------------------------------------------------------------------- the summary
+
+
+def test_the_summary_is_one_file_with_no_script(tmp_path):
+    from snowth_my_net.clock import Clock
+    from snowth_my_net.export.run import export
+
+    repo = build_state(tmp_path)
+    repo.save_services({"192.0.2.1": [(port(22, "ssh"), RULES.identify(port(22, "ssh")))]},
+                       Clock().now())
+    repo.label_service("192.0.2.1", 22, "tcp", "Bastion")
+    loaded = make_loaded(tmp_path)
+    export(loaded, repo, Clock())
+    page = (loaded.paths.output_dir / "report.html").read_text()
+    assert "<script" not in page and "http://" not in page.replace("http://www.w3.org", "")
+    assert "<svg" in page and "sw1" in page                    # the topology is drawn
+    assert "Bastion" in page and "Editable(" not in page
+    loaded.cfg.export.report = False
+    (loaded.paths.output_dir / "report.html").unlink()
+    export(loaded, repo, Clock())
+    assert not (loaded.paths.output_dir / "report.html").exists()
+    repo.conn.close()
+
+
+def test_the_summary_page_allows_its_own_style_and_nothing_else(site_with_roles):
+    base, _site = site_with_roles
+    viewer, _jar = browser()
+    with sign_in(viewer, base, user="viewer"):
+        pass
+    with viewer.open(base + "/report") as response:
+        policy = response.headers["Content-Security-Policy"]
+        page = response.read().decode()
+    assert "style-src 'sha256-" in policy and "script" not in policy
+    assert "default-src 'none'" in policy and ("<svg" in page or "<table" in page)
+    with viewer.open(base + "/report?download=1") as response:
+        assert "attachment" in response.headers["Content-Disposition"]
+    with viewer.open(base + "/nodes") as response:         # the next page keeps the usual one
+        assert "script-src 'self'" in response.headers["Content-Security-Policy"]

@@ -30,7 +30,7 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | Services | the services the hosts run, from the last service scans: what each one is, its category, how sure (hover for why), the application you give it in the cell, first and last seen; views for the identified ones, the open ports no rule names, and the ones gone (`services.enabled`) |
 | Unreachable | what cannot be polled over SNMP, which neighbours are not polled, which nodes state no name — each with what was tried, why not, and what to try about it |
 | Runs | the last 50 runs, their status and how many devices answered |
-| Files | the exported files present in the output directory, to download one by one or all at once in `snowth-export.zip` |
+| Files | the exported files present in the output directory, to download one by one or all at once in `snowth-export.zip`; *Network summary* makes `report.html` now, in the page's language, to read, print or save |
 | Documentation | the essentials in the interface itself, in its language: reading the Nodes table, local MACs, addresses that change, what the export carries, the limits. The full manuals are in `docs/` |
 
 A MAC seen in several places takes several lines, each marked with its number of positions; the

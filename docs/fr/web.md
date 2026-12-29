@@ -31,7 +31,7 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | Inaccessibles | ce qui ne peut pas être interrogé en SNMP, quels voisins ne le sont pas, quels nœuds n'annoncent aucun nom — chacun avec ce qui a été essayé, pourquoi pas, et quoi tenter |
 | Collectes | les 50 dernières exécutions, leur état et le nombre d'équipements qui ont répondu |
 | Comptes | qui peut se connecter et avec quel rôle ; un admin y crée, réinitialise et supprime des comptes (son mot de passe redemandé) |
-| Fichiers | les fichiers exportés présents dans le répertoire de sortie, à télécharger un par un ou tous ensemble dans `snowth-export.zip` |
+| Fichiers | les fichiers exportés présents dans le répertoire de sortie, à télécharger un par un ou tous ensemble dans `snowth-export.zip` ; *Synthèse du réseau* produit `report.html` à l'instant, dans la langue de la page, à lire, imprimer ou enregistrer |
 | Documentation | l'essentiel dans l'interface, dans sa langue : lire le tableau Nœuds, MAC locaux, adresses qui changent, ce que contient l'export, les limites. Les manuels complets sont dans `docs/` |
 
 Les heures sont affichées dans le fuseau de la machine qui sert la page (`TZ`, réglé dans

@@ -10,6 +10,7 @@ configuration](config.md).
 
 | Fichier | Ce qu'il contient | Qui le lit |
 |---|---|---|
+| `report.html` | tout le réseau sur une page : vue d'ensemble, dessin de la topologie, équipements, services, liens, injoignables, nœuds ; aucun script, s'imprime en PDF (`export.report`) | des personnes : un client, un ticket, un rapport d'audit |
 | `devices.csv` | une ligne par équipement interrogé | un importateur, comme actifs |
 | `nodes.csv` | une ligne par adresse MAC et par position | un importateur, comme hôtes et leur emplacement |
 | `links.csv` | une ligne par lien physique | un outil de cartographie |

@@ -9,6 +9,7 @@ importer without importing the past. The column-by-column reference is in
 
 | File | What it holds | Who reads it |
 |---|---|---|
+| `report.html` | the whole network on one page: overview, topology drawing, devices, services, links, unreachable, nodes; no script, prints to PDF (`export.report`) | people: a client, a ticket, an audit report |
 | `devices.csv` | one row per polled device | an importer, as assets |
 | `nodes.csv` | one row per MAC address and position | an importer, as hosts and where they are |
 | `links.csv` | one row per physical link | a mapping tool |

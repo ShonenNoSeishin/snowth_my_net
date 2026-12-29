@@ -98,6 +98,9 @@ ASSET_DATA = _asset_bytes()
 ASSET_VERSION = hashlib.sha256(b"".join(ASSET_DATA[name] for name in sorted(ASSET_DATA))
                                ).hexdigest()[:12]
 STATIC_CACHE = "public, max-age=31536000, immutable"
+# The summary carries its own stylesheet, to open anywhere as one file: served here, it gets a
+# policy that allows that one stylesheet (by its hash) and nothing else, no script at all.
+REPORT_TYPE = "text/html; charset=utf-8; report"
 CONTENT_TYPES = {".csv": "text/csv; charset=utf-8", ".json": "application/json; charset=utf-8",
                  ".html": "text/html; charset=utf-8", ".dot": "text/plain; charset=utf-8",
                  ".mmd": "text/plain; charset=utf-8"}
@@ -1286,8 +1289,12 @@ class Site:
         port, _, proto = rest.partition("/")
         application = " ".join(application.split())[:APPLICATION_MAX]
         try:
-            ip_address(address)
-            valid = port.isdigit() and 0 < int(port) < 65536 and proto in ("tcp", "udp")
+            ip = ip_address(address)
+            # A zone ("fe80::1%eth0") is free text: refused, as anything not printable, so
+            # that the address logged and stored is the canonical one and nothing else.
+            valid = (port.isdigit() and 0 < int(port) < 65536 and proto in ("tcp", "udp")
+                     and not getattr(ip, "scope_id", None) and key.isprintable())
+            address = str(ip)
         except ValueError:
             valid = False
         if not valid or not application.isprintable():
@@ -1302,7 +1309,8 @@ class Site:
             if as_json:
                 return HTTPStatus.CONFLICT, JSON, json.dumps({"error": t("web.do.busy")}).encode()
             return HTTPStatus.CONFLICT, "text/plain; charset=utf-8", b"busy\n"
-        log.info("service %s labelled %r by %s", key, application, user or "?")
+        log.info("service %r labelled %r by %r", f"{address}:{int(port)}/{proto}", application,
+                 user or "?")
         if as_json:
             return HTTPStatus.OK, JSON, json.dumps({"name": application}).encode()
         return HTTPStatus.SEE_OTHER, "/services", b""
@@ -1461,7 +1469,7 @@ class Site:
         if path == "/node":
             mac = (query.get("mac") or [""])[0]
             return HTTPStatus.OK, html_type, self.node_page(mac, t)
-        if path not in {page.path for page in NAV}:
+        if path not in {page.path for page in NAV} | {"/report"}:
             return (HTTPStatus.NOT_FOUND, html_type,
                     self.shell("/", t("web.not_found"), "", t=t))
         if path == "/docs":
@@ -1471,6 +1479,11 @@ class Site:
             return HTTPStatus.OK, html_type, self.runs_page(t)
         if path == "/services":
             return HTTPStatus.OK, html_type, self.services_page(query, t)
+        if path == "/report":                      # the summary, made now, in this language
+            from snowth_my_net.export.synthesis import render
+
+            with closing(self.state()) as repo:
+                return HTTPStatus.OK, REPORT_TYPE, render(self.loaded, repo, now, t).encode()
         if path == "/ports":
             return self.ports_page(query, t)
         if path == "/topology":
@@ -1512,9 +1525,12 @@ class Site:
             link, column = "/scan?address=", 1   # the address of a device opens its scan page
         extra = (f'<a class="btn right" href="{IMPORT_PATH}">{esc(t("web.import.link"))}</a>'
                  if path == "/nodes" and self.writable else "")
-        if path == "/files" and table.rows:
-            extra = (f'<a class="btn right" href="/download/{pages.BUNDLE}" download>'
-                     f'{esc(t("web.files.bundle"))}</a>')
+        if path == "/files":
+            extra = (f'<a class="btn right" href="/report" target="_blank" rel="noopener">'
+                     f'{esc(t("web.files.report"))}</a>')
+            if table.rows:
+                extra += (f'<a class="btn right" href="/download/{pages.BUNDLE}" download>'
+                          f'{esc(t("web.files.bundle"))}</a>')
         before = ""
         if path == "/":
             before = self.read_only_banner(t) + ("" if table.rows else self.first_steps(t))
@@ -1561,7 +1577,23 @@ class Site:
             data = path.read_bytes()
         except OSError:
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
+        if name == "report.html":
+            return HTTPStatus.OK, REPORT_TYPE, data
         return HTTPStatus.OK, CONTENT_TYPES.get(Path(name).suffix, "application/octet-stream"), data
+
+
+def report_policy() -> str:
+    import base64
+
+    from snowth_my_net.export.synthesis import STYLE
+
+    digest = base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode()
+    return (f"default-src 'none'; style-src 'sha256-{digest}'; img-src data:; "
+            "form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
+
+
+def now_for_name() -> int:
+    return int(time.time())
 
 
 def same_origin(origin: str, host_header: str) -> bool:
@@ -1693,6 +1725,7 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self) -> None:              # name imposed by BaseHTTPRequestHandler
+        self.csp = ""                      # a keep-alive connection serves several requests
         # A GET body is never read: left on the socket it would be parsed as the next request.
         if content_length(self.headers) != 0:
             self.close_connection = True
@@ -1730,9 +1763,15 @@ class Handler(BaseHTTPRequestHandler):
             filename = f"snowth-export-{local_time(stamp).replace(' ', '_').replace(':', '')}.zip"
         cache = STATIC_CACHE if (status == HTTPStatus.OK
                                  and parsed.path.startswith("/static/")) else ""
+        if content_type == REPORT_TYPE:
+            content_type, self.csp = "text/html; charset=utf-8", report_policy()
+            if parsed.path == "/report" and query.get("download"):
+                filename = f"snowth-report-{local_time(now_for_name()).replace(' ', '_')}.html"
+                filename = filename.replace(":", "")
         self.finish_response(status, content_type, body, filename=filename, cache=cache)
 
     def do_POST(self) -> None:             # name imposed by BaseHTTPRequestHandler
+        self.csp = ""
         """Only the login and logout forms; every page itself stays a GET. A failure answers
         the reader instead of killing the thread and leaving the connection empty."""
         try:
@@ -1937,6 +1976,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "same-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", cache or "no-store")
+        policy = getattr(self, "csp", "")
+        if policy:
+            self.send_header("Content-Security-Policy", policy)
+            return
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; style-src 'self'; script-src 'self'; "
                          "img-src 'self' data:; connect-src 'self'; form-action 'self'; "

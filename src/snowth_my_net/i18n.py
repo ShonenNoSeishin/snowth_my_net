@@ -755,6 +755,33 @@ WEB = {
     "hint.services.seen": ("When a scan last found it open; older than services.stale_after: "
                            "gone.", "Quand un scan l'a trouvé ouvert la dernière fois ; plus "
                            "ancien que services.stale_after : disparu."),
+    "report.title": ("Network summary", "Synthèse du réseau"),
+    "report.generated": ("Made on {when} ({zone})", "Établie le {when} ({zone})"),
+    "report.overview": ("Overview", "Vue d'ensemble"),
+    "report.devices": ("devices answering", "équipements qui répondent"),
+    "report.nodes": ("nodes (MAC addresses)", "nœuds (adresses MAC)"),
+    "report.links": ("physical links", "liens physiques"),
+    "report.services": ("services identified", "services identifiés"),
+    "report.unclaimed": ("open ports not identified", "ports ouverts non identifiés"),
+    "report.unreachable": ("unreachable or not polled", "injoignables ou non interrogés"),
+    "report.topology_note": (
+        "From the LLDP/CDP neighbours the devices announce; dashed: announced but not polled.",
+        "D'après les voisins LLDP/CDP annoncés par les équipements ; en pointillés : annoncé "
+        "mais non interrogé."),
+    "report.by_category": ("By category", "Par catégorie"),
+    "report.applications": ("Applications", "Applications"),
+    "report.dependencies": ("Dependencies", "Dépendances"),
+    "report.dep_path": ("request path", "chaîne de requêtes"),
+    "report.dep_hub": ("shared service", "service partagé"),
+    "report.by_vendor": ("Most common vendors", "Constructeurs les plus présents"),
+    "report.all_nodes": ("Every node", "Tous les nœuds"),
+    "report.footer": (
+        "Made by snowth_my_net from what the devices answered over SNMP and, when the service "
+        "scan is on, from a port scan. Read-only: nothing was changed on any device.",
+        "Établie par snowth_my_net à partir de ce que les équipements ont répondu en SNMP et, "
+        "quand le scan de services est activé, d'un scan de ports. En lecture seule : rien n'a "
+        "été modifié sur aucun équipement."),
+    "web.files.report": ("Network summary (HTML)", "Synthèse du réseau (HTML)"),
     "web.role.viewer": ("viewer", "lecteur"),
     "web.role.operator": ("operator", "opérateur"),
     "web.role.admin": ("admin", "admin"),

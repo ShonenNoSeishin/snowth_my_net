@@ -459,7 +459,8 @@ class MapCfg:
     endpoints: Literal["none", "grouped", "all"] = "none"
 
 
-ExportFile = Literal["devices", "nodes", "links", "ports", "snapshot", "map", "services"]
+ExportFile = Literal["devices", "nodes", "links", "ports", "snapshot", "map", "services",
+                     "report"]
 
 
 @dataclass
@@ -467,6 +468,9 @@ class ExportCfg:
     files: list[ExportFile] = field(
         default_factory=lambda: ["devices", "nodes", "links", "snapshot", "map"]
     )
+    # report.html, the whole network on one page, written with the other files; it changes
+    # nothing in them, and an importer that reads only the CSV files never sees it.
+    report: bool = True
     allow_empty: list[Literal["devices", "nodes", "links", "ports", "services"]] = field(
         default_factory=list)
     csv: CsvCfg = field(default_factory=CsvCfg)

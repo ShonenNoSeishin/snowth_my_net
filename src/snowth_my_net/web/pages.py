@@ -21,8 +21,8 @@ from snowth_my_net.snmp.target import split_host_port
 from snowth_my_net.state.repo import Repo
 from snowth_my_net.web.reasons import say
 
-DOWNLOADS = ("devices.csv", "nodes.csv", "links.csv", "ports.csv", "services.csv",
-             "snapshot.json", "map.html", "map.dot", "map.mmd")
+DOWNLOADS = ("report.html", "devices.csv", "nodes.csv", "links.csv", "ports.csv",
+             "services.csv", "snapshot.json", "map.html", "map.dot", "map.mmd")
 BUNDLE = "snowth-export.zip"            # every file above that exists, in one download
 
 
@@ -232,7 +232,7 @@ def nodes(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
 
 
 def text_of(value) -> str:
-    return value.text if isinstance(value, Cell) else str(value)
+    return value.text if isinstance(value, Cell | Editable) else str(value)
 
 
 def vlan_key(value) -> tuple[int, int, str]:
