@@ -79,6 +79,8 @@ def _from_config(loaded: LoadedConfig) -> Settings:
 def effective(loaded: LoadedConfig) -> Settings:
     """What applies now: the interface's choice when there is one, else the configuration."""
     base = _from_config(loaded)
+    if not loaded.cfg.web.actions:
+        return base          # web.actions off: the interface changes nothing, the file decides
     try:
         saved = json.loads(path_of(loaded).read_text(encoding="utf-8"))
     except (OSError, ValueError):

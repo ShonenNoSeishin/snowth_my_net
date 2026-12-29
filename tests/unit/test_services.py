@@ -507,3 +507,26 @@ def test_the_runner_starts_the_service_scan_command():
 
     argv = Runner("c.yml", 60).argv("services", ("--force",))
     assert argv[-3:] == ["services", "scan", "--force"]
+
+
+def test_with_web_actions_off_the_scan_is_neither_started_nor_set(site_with_roles):
+    from snowth_my_net.services import settings as s
+    from tests.unit.test_web_audit_ux import Recording
+
+    base, site = site_with_roles
+    s.save(site.loaded, "daily", "04:00", "sun", "thorough")        # set while it was allowed
+    site.loaded.cfg.web.actions = False
+    site.jobs = Recording()
+    admin, _jar = browser()
+    with sign_in(admin, base, user="admin"):
+        pass
+    body = urllib.parse.urlencode({"every": "daily", "at": "01:30", "weekday": "sun",
+                                   "intensity": "discreet"}).encode()
+    for path in ("/services-settings", "/services-run"):
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            admin.open(base + path, body)
+        assert refused.value.code == HTTPStatus.FORBIDDEN
+    with admin.open(base + "/services") as response:
+        assert "/services-run" not in response.read().decode()
+    assert site.jobs.started == []
+    assert s.effective(site.loaded).source == "configuration"      # the saved choice is ignored

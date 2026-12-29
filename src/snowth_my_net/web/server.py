@@ -719,7 +719,7 @@ class Site:
         state = f'<p class="svc-state">{esc(" · ".join(parts))}</p>'
         notice = (f'<p class="state notice {esc(tone)}" role="status">{esc(message)}</p>'
                   if message else "")
-        if not self.administrable:
+        if not self.manageable:                  # web.actions off: the page only reads
             return f'<section class="svc-panel">{state}{notice}</section>'
         disabled = " disabled" if current is not None else ""
         launch = (f'<form class="inline" method="post" action="/services-run">'
@@ -781,7 +781,7 @@ class Site:
         from snowth_my_net.services import settings as service_settings
 
         html_type = "text/html; charset=utf-8"
-        if not self.administrable:
+        if not self.manageable:                  # an admin, and web.actions on
             return HTTPStatus.FORBIDDEN, "text/plain; charset=utf-8", b"admin only\n"
         if path == "/services-run":
             if self.jobs.start("services", user, extra=("--force",)) is None:
