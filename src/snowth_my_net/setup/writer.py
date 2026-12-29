@@ -28,7 +28,10 @@ from snowth_my_net.web.auth import hash_password
 
 CONFIG = Path("config") / "snowth_my_net.yml"
 ENV = Path(".env")
-KEPT = (CONFIG, ENV, Path("secrets"))
+# Moved aside by a new setup. The accounts too: a setup decides who is admin, and an account
+# made earlier on the Accounts page (an admin, perhaps) must not survive it unnoticed.
+KEPT = (CONFIG, ENV, Path("secrets"), Path("data") / "web_accounts.json",
+        Path("data") / "web_sessions.json")
 
 
 def existing(root: Path) -> list[str]:
@@ -62,6 +65,9 @@ def _backup(root: Path) -> None:
         return
     target = root / time.strftime("backup-%Y%m%d-%H%M%S")
     target.mkdir(mode=0o700)
+    # It holds secrets in clear: never committed by mistake (the repository ignores
+    # backup-*/ as well), never sent to a Docker build (.dockerignore).
+    (target / ".gitignore").write_text("*\n", encoding="utf-8")
     for path in found:
         destination = target / path
         destination.parent.mkdir(parents=True, exist_ok=True)

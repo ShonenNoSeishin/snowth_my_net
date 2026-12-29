@@ -140,7 +140,10 @@ class Plan:
     def secrets(self) -> dict[str, str]:
         found: dict[str, str] = {}
         for cred in self.credentials:
-            found.update(cred.secret_files())
+            for name, value in cred.secret_files().items():
+                if name.casefold() in {n.casefold() for n in found}:
+                    raise ValueError(f"two credentials would share the secret file {name}")
+                found[name] = value
         return found
 
 
@@ -211,14 +214,16 @@ def read_form(form: dict, t, defaults: dict | None = None) -> tuple[Plan | None,
                 break
 
     credentials = []
-    names = set()
+    files: set[str] = set()
     for index in range(MAX_CREDENTIALS):
         cred = _credential(form, index, errors, t)
         if cred is None:
             continue
-        if cred.name in names:
+        # Compared on the secret file it gets, case folded: "a.b" and "a_b", or "lan" and
+        # "snmp_lan", would otherwise write the same file and one would use the other's key.
+        if cred.base.casefold() in files:
             errors[f"cred{index}_name"] = t("setup.err.duplicate")
-        names.add(cred.name)
+        files.add(cred.base.casefold())
         credentials.append(cred)
     if not credentials and not any(k.startswith("cred") for k in errors):
         errors["cred0_name"] = t("setup.err.one_credential")

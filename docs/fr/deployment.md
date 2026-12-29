@@ -162,6 +162,9 @@ En root, les conteneurs tournent sous l'utilisateur 10001 et les dossiers lui so
 tout autre utilisateur, ils tournent sous celui-ci. En SSH, ouvrez le tunnel qu'il affiche
 (`ssh -N -L 8765:127.0.0.1:8765 …`) et le lien fonctionne dans votre propre navigateur.
 `SNOWTH_SETUP_PORT` change le port du formulaire.
+Une nouvelle installation déplace la configuration précédente, `.env`, `secrets/` et les
+comptes web dans `backup-<time>/` (0700, ignoré par git et par le build Docker) : les comptes
+créés dans la page Comptes n'y survivent pas, l'admin est celui du formulaire.
 
 À la main, pour une installation gérée par un pipeline ou un outil de gestion de configuration :
 

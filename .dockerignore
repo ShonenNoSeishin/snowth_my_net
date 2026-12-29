@@ -11,3 +11,5 @@ config
 *.egg-info
 dist
 build
+
+backup-*

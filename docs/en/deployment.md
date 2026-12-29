@@ -153,6 +153,9 @@ maintain on the host — and runs one collect.
 As root, the containers run as user 10001 and the folders are handed to it; as anyone else, they
 run as that user. Over SSH, open the tunnel it prints (`ssh -N -L 8765:127.0.0.1:8765 …`) and
 the link works in your own browser. `SNOWTH_SETUP_PORT` changes the port of the form.
+A new setup moves the previous configuration, `.env`, `secrets/` and the web accounts into
+`backup-<time>/` (0700, ignored by git and by the Docker build): the accounts made on the
+Accounts page do not survive it, the admin is the one of the form.
 
 The manual way, for an install that a pipeline or a configuration management tool owns:
 

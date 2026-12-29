@@ -20,3 +20,6 @@ compose.override.yml
 .coverage
 .coverage.*
 htmlcov/
+
+# Previous installations moved aside by 'snowth_my_net setup' (they hold secrets)
+/backup-*/

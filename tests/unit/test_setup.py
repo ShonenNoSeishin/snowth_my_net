@@ -76,13 +76,20 @@ def test_the_files_get_private_modes(tmp_path):
 def test_a_second_setup_moves_the_first_aside(tmp_path):
     plan, _errors = planning.read_form(good_form(), EN)
     writer.write(tmp_path, plan)
-    assert writer.existing(tmp_path) == ["config/snowth_my_net.yml", ".env", "secrets"]
+    assert writer.existing(tmp_path) == ["config/snowth_my_net.yml", ".env", "secrets",
+                                         "data/web_accounts.json"]
+    Store(tmp_path / "data" / STORE_NAME).set("mallory", "scrypt$x", role="admin")
     plan2, _errors = planning.read_form(good_form(cred0_community="another1"), EN)
     writer.write(tmp_path, plan2)
     backups = list(tmp_path.glob("backup-*"))
     assert len(backups) == 1 and stat.S_IMODE(backups[0].stat().st_mode) == 0o700
     assert (backups[0] / "secrets" / "snmp_lan_community").read_text().strip() == "c0mmunity"
     assert (tmp_path / "secrets" / "snmp_lan_community").read_text().strip() == "another1"
+    assert (backups[0] / ".gitignore").read_text() == "*\n"          # never committed
+    assert set(Store(tmp_path / "data" / STORE_NAME).read()) == {"alice"}   # mallory is gone
+    root = Path(__file__).resolve().parents[2]
+    assert "/backup-*/" in (root / ".gitignore").read_text()
+    assert "backup-*" in (root / ".dockerignore").read_text()
 
 
 def test_snmp_v3_writes_one_file_per_key(tmp_path):
@@ -134,6 +141,15 @@ def test_a_name_that_says_snmp_is_not_said_twice():
 def test_what_the_form_refuses(changes, field):
     plan, errors = planning.read_form(good_form(**changes), FR)
     assert plan is None and field in errors, errors
+
+
+@pytest.mark.parametrize("first, second", [("a.b", "a_b"), ("lan", "snmp_lan"),
+                                           ("LAN", "lan")])
+def test_two_credentials_cannot_share_a_secret_file(first, second):
+    form = good_form(cred0_name=first, cred1_name=second, cred1_version="2c",
+                     cred1_community="other")
+    plan, errors = planning.read_form(form, EN)
+    assert plan is None and "cred1_name" in errors
 
 
 def test_two_credentials_cannot_share_a_name():
