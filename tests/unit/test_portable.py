@@ -509,3 +509,6 @@ def test_a_mission_brings_only_the_two_choices_of_the_form(tmp_path):
     kept = yaml.safe_load(missions.accept(files)["config.yml"])
     assert kept["services"] == {"enabled": True}
     assert kept["names"] == {"probe": ["mdns"], "networks": kept["discovery"]["allowed"]}
+    data["discovery"]["allowed"] = []                       # no range is not "everywhere"
+    files["config.yml"] = yaml.safe_dump(data).encode()
+    assert yaml.safe_load(missions.accept(files)["config.yml"])["names"]["probe"] == []

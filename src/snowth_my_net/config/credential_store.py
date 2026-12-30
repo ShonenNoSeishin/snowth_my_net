@@ -85,6 +85,16 @@ def ranges_of(loaded) -> list:
     return features.base_of(loaded)["allowed"]
 
 
+def _named(loaded) -> list:
+    """The addresses the configuration file names one by one: seeds and declared devices."""
+    found = []
+    devices = [d.address for d in loaded.cfg.devices if d.address.num_addresses == 1]
+    for one in [*loaded.cfg.discovery.seeds, *devices]:
+        with contextlib.suppress(ValueError):          # a name has no address to write here
+            found.append(ipaddress.ip_network(str(one), strict=False))
+    return found
+
+
 def _limits(loaded, base: CredentialCfg | None, cred: CredentialCfg, item: dict) -> list | None:
     """Where a secret of the file may go once the Features page added ranges; ``None``: no limit.
 
@@ -103,11 +113,7 @@ def _limits(loaded, base: CredentialCfg | None, cred: CredentialCfg, item: dict)
         limits = [n for n in ranges_of(loaded) if n]
     if all(limits and within([n], limits) for n in loaded.cfg.discovery.allowed if n):
         return None
-    named = [d.address for d in loaded.cfg.devices if d.address.num_addresses == 1]
-    for seed in [*loaded.cfg.discovery.seeds, *named]:
-        with contextlib.suppress(ValueError):          # a name has no address to write here
-            limits.append(ipaddress.ip_network(str(seed), strict=False))
-    return limits
+    return limits + _named(loaded)
 
 
 def _build(state_dir: Path, item: dict, base: CredentialCfg | None,
@@ -265,8 +271,13 @@ def save(loaded, new: bool, name: str, version: str, scope: str, secrets: dict[s
     if kept_secret and now.version == version and not within(asked, now.scope) and not (
             not asked and within(allowed, now.scope)):
         raise CredentialError("wider")
+    # Typed when no range was allowed, and kept: it still only goes to the addresses named then.
+    nowhere = bool(kept_secret and own and not previous.get("scope")
+                   and previous.get("within") == [])
+    if nowhere and asked and not ((named := _named(loaded)) and within(asked, named)):
+        raise CredentialError("wider")
     if not asked:
-        item["within"] = [str(n) for n in allowed]
+        item["within"] = [] if nowhere else [str(n) for n in allowed]
     for field, value in written.items():
         REDACTOR.add(value)
         _write(_secret(state_dir, name, field), value.encode())

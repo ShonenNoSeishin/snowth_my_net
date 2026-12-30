@@ -191,9 +191,10 @@ def accept(files: dict[str, bytes]) -> dict[str, bytes]:
         if "services" in data:                # two choices of the form, and nothing else of them:
             data["services"] = {"enabled": data["services"].get("enabled") is True}
         if "names" in data:                   # a definitions file is a path of this computer
-            data["names"] = {"probe": [p for p in ("netbios", "llmnr", "mdns")
-                                       if p in (data["names"].get("probe") or [])],
-                             "networks": [str(n) for n in data["discovery"].get("allowed") or []]}
+            ranges = [str(n) for n in data["discovery"].get("allowed") or []]
+            data["names"] = {"probe": [p for p in ("netbios", "llmnr", "mdns")      # no range:
+                                       if ranges and p in (data["names"].get("probe") or [])],
+                             "networks": ranges}               # would ask everywhere
         parse_config_text(yaml.safe_dump(data), "mission")
     except (KeyError, TypeError, AttributeError, ValueError, yaml.YAMLError, ConfigError) as exc:
         raise MissionError(f"its configuration cannot be read ({type(exc).__name__})") from None

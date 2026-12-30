@@ -243,3 +243,15 @@ def test_a_secret_typed_while_no_range_was_allowed_does_not_follow_later_ones(tm
     assert "typed" not in tried(again, "203.0.113.66") and "typed" in page._waiting(again)
     seed = str(again.cfg.discovery.seeds[0])
     assert "typed" in tried(again, seed)
+    # Saved again without typing it: neither before nor after the ranges, blank or not.
+    for first in (True, False):
+        features.forget(loaded)
+        if not first:
+            features.set_allowed(loaded, "203.0.113.0/24")
+        credential_store.save(loaded, False, "typed", "2c", "", {})
+        with pytest.raises(credential_store.CredentialError, match="wider"):
+            credential_store.save(loaded, False, "typed", "2c", "203.0.113.0/24", {})
+        features.set_allowed(loaded, "203.0.113.0/24")
+        assert "typed" not in tried(load_config(loaded.paths.config_file), "203.0.113.66")
+    credential_store.save(loaded, False, "typed", "2c", "", {"community": "typed-once-more"})
+    assert "typed" in tried(load_config(loaded.paths.config_file), "203.0.113.66")
