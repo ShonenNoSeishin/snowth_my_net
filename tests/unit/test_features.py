@@ -206,6 +206,19 @@ def test_a_secret_of_the_file_without_a_scope_keeps_to_the_file(tmp_path, allowe
     assert load_config(config).credential_limits == {}
 
 
+def test_narrowing_saving_then_widening_does_not_free_a_scoped_secret(tmp_path):
+    """The scope the file gives its credential holds, whatever the ranges were at the time."""
+    loaded = managed(tmp_path).loaded
+    config = loaded.paths.config_file
+    features.set_allowed(loaded, "192.0.2.0/25")
+    credential_store.save(loaded, False, "office", "2c", "", {})
+    features.set_allowed(loaded, "192.0.2.0/24 198.51.100.0/24")
+    credential_store.apply(loaded)
+    for one in (loaded, load_config(config)):
+        assert "office" in tried(one, "192.0.2.1")
+        assert "office" not in tried(one, "198.51.100.7")
+
+
 def test_a_narrower_range_leaves_a_credential_alone(tmp_path):
     loaded = rewritten(tmp_path, ", scope: [192.0.2.0/24]", "")
     features.set_allowed(loaded, "192.0.2.0/25")
