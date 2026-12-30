@@ -7,9 +7,20 @@ ARG SUPERCRONIC_VERSION=v0.2.49
 FROM python:${PYTHON_VERSION}-slim AS build
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /src
-COPY pyproject.toml README.md LICENSE NOTICE ./
+# Every library is the one of uv.lock, and the build tool the one of build-requirements.txt:
+# each file is checked against the hash written there.
+COPY --from=ghcr.io/astral-sh/uv:0.12.15@sha256:62f8c047d0a0e9ece6b53fc63df902585a67a47a7f318ddec4a37db586edc8e3 /uv /usr/local/bin/uv
+COPY pyproject.toml uv.lock README.md LICENSE NOTICE ./
+COPY docker/build-requirements.txt /tmp/
+RUN uv export --quiet --frozen --no-dev --no-emit-project --format requirements-txt \
+      --output-file /tmp/requirements.txt \
+ && python -m venv /opt/venv \
+ && /opt/venv/bin/pip install --no-compile --require-hashes -r /tmp/requirements.txt \
+ && python -m venv /tmp/build \
+ && /tmp/build/bin/pip install --require-hashes -r /tmp/build-requirements.txt
 COPY src ./src
-RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-compile .
+RUN /tmp/build/bin/pip wheel --no-deps --no-build-isolation --wheel-dir /tmp/wheel . \
+ && /opt/venv/bin/pip install --no-compile --no-deps /tmp/wheel/*.whl
 
 # --------------------------------------------------------------------------- supercronic
 # Static binaries, checked against the SHA-256 published with the release.

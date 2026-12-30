@@ -20,6 +20,7 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from snowth_my_net import __version__, updates
 from snowth_my_net.export.atomic import atomic_write
 from snowth_my_net.logs import get_logger
 from snowth_my_net.portable import mission as missions
@@ -37,6 +38,7 @@ class Launcher(Wizard):
         super().__init__(root, {"language": language}, "portable")
         self.mission: missions.Mission | None = None
         self.address = ""
+        self.found: updates.Release | None = None      # a newer version, once checked
         self.quit = threading.Event()
         self.code = secrets.token_urlsafe(32)    # opens the page once, for the browser started
         self.door: Path | None = None            # the private file that code is in
@@ -66,11 +68,66 @@ class Launcher(Wizard):
                 f'<button>{esc(t("portable.delete_do"))}</button></form></details></li>')
         listing = (f'<ul class="missions">{"".join(cards)}</ul>' if cards else
                    f'<p class="note">{esc(t("portable.none"))}</p>')
+        foot = self.update_line(t, token)
         body = (f'{notice}<p class="intro">{esc(t("portable.home"))}</p>{listing}'
                 f'<div class="portable-foot"><a class="btn primary" href="/new">'
                 f'{esc(t("portable.new"))}</a><form method="post" action="/quit">{token}'
-                f'<button>{esc(t("portable.quit"))}</button></form></div>')
+                f'<button>{esc(t("portable.quit"))}</button></form></div>{foot}')
         return self.page(t, t("portable.title"), body)
+
+    # ----------------------------------------------------------------- updates
+
+    def source(self) -> Path | None:
+        """The files of a release copied in ``updates/`` come before the network."""
+        folder = self.root / "updates"
+        return folder if (folder / updates.MANIFEST).is_file() else None
+
+    def update_line(self, t, token: str) -> str:
+        """The version, and what can be done about it: only what would work is offered."""
+        def button(do: str, label: str, css: str = "") -> str:
+            return (f'<form method="post" action="/update">{token}'
+                    f'<input type="hidden" name="do" value="{do}">'
+                    f'<button class="{css}">{esc(label)}</button></form>')
+
+        parts = []
+        if self.found is not None:
+            parts.append(button("install", t("upd.install", version=self.found.version),
+                                "primary"))
+        elif updates.KEYS and not (self.root / ".git").exists():
+            parts.append(button("check", t("upd.check")))
+        before = updates.previous_version(self.root, "portable")
+        if before:
+            parts.append(button("rollback", t("upd.rollback", version=before)))
+        return (f'<div class="portable-foot update"><span class="note">'
+                f'{esc(t("upd.version", version=__version__))}</span>{"".join(parts)}</div>')
+
+    def _update(self, what: str, t) -> tuple[int, bytes, list[str]]:
+        try:
+            if what == "install":
+                release = updates.prepare(self.root, "portable", self.source())
+                version = updates.swap(self.root, "portable")
+                log.info("updated to %s (%s)", version, release.sha256)
+            elif what == "rollback":
+                version = updates.rollback(self.root, "portable")
+                log.info("back to %s", version)
+            else:
+                self.found = None
+                found = updates.latest("portable", self.source())
+                if not updates.is_newer(found):
+                    return HTTPStatus.OK, self.home_page(
+                        t, t("upd.latest", version=__version__), "ok"), []
+                self.found = found
+                return HTTPStatus.OK, self.home_page(
+                    t, t("upd.found", version=found.version, date=found.date), "ok"), []
+        except updates.UpdateError as exc:
+            self.found = None
+            return HTTPStatus.BAD_REQUEST, self.home_page(
+                t, t(f"upd.err.{exc.key}", **exc.values)), []
+        # This process still runs the files that were just moved aside: it leaves.
+        self.quit.set()
+        return HTTPStatus.OK, self.page(t, t("portable.title"), (
+            f'<p class="state notice ok">{esc(t("upd.done", version=version))}</p>'
+            f'<p>{esc(t("upd.restart"))}</p>')), []
 
     def open_page(self, t) -> bytes:
         """The mission is open: go to it (a link, and at once where scripts run)."""
@@ -152,6 +209,8 @@ class Launcher(Wizard):
                                                 f'<p>{esc(t("portable.bye"))}</p>'), []
             if self.current() is not None:
                 return HTTPStatus.OK, self.open_page(t), []
+            if path == "/update":
+                return self._update(value("do"), t)
             if path == "/new":
                 return self._new(form, value("mission").strip(), t)
             name = value("mission")
@@ -241,7 +300,7 @@ class LauncherHandler(Handler):
             page = launcher.home_page(t, t("portable.failed", reason=str(exc)))
         self.answer(status, page, cookies=cookies)
 
-    posts = ("/new", "/open", "/delete", "/quit")
+    posts = ("/new", "/open", "/delete", "/quit", "/update")
 
 
 class LauncherServer(WizardServer):

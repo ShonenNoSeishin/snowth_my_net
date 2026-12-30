@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 from http import HTTPStatus
 
+from snowth_my_net import __version__
 from snowth_my_net.config import credential_store, features
 from snowth_my_net.integrations import store as integrations
 from snowth_my_net.logs import get_logger
@@ -105,6 +106,9 @@ def page(site, t, message: str = "", tone: str = "ok", typed: str | None = None)
              f'data-confirm="{esc(t("feat.reset_confirm"))}">'
              f'<input type="hidden" name="do" value="reset"><button type="submit" class="link">'
              f'{esc(t("feat.reset"))}</button></form>' if chosen else "")
+    if not site.portable:                  # a mission is updated from the start page, closed
+        reset += (f'<p class="note">{esc(t("upd.version", version=__version__))} '
+                  f'{esc(t("upd.server"))} <code>./update.sh</code></p>')
     body = (f'<p class="intro">{esc(t("feat.intro"))}</p>{notice}{"".join(groups)}{ranges}{reset}')
     return site.shell("/features", t("feat.title"), body, t=t)
 

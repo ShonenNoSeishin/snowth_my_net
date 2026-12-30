@@ -43,11 +43,20 @@ answers() {
 # The installed version reads the data: a database made by a newer one is refused.
 reads_data() { docker compose run --rm --no-deps -T snowth show runs >/dev/null 2>&1; }
 
-data_back() {
-    [ -d .update/data ] || return 0
-    rm -f data/state.sqlite data/state.sqlite-wal data/state.sqlite-shm
-    cp -p .update/data/* data/
+# The database copied from one folder to the other, by the user the service runs as and in a
+# container that sees those two folders only: data/ is written by the service, and a link left
+# there must not lead a copy made by root to another file of this server.
+copy_data() {
+    docker run --rm --network none --user "$OWNER" --cap-drop ALL --read-only \
+        --security-opt no-new-privileges:true -v "$PWD/$1:/from:ro" -v "$PWD/$2:/to" \
+        --entrypoint /bin/sh "$IMAGE" -c '
+            rm -f /to/state.sqlite /to/state.sqlite-wal /to/state.sqlite-shm
+            for f in state.sqlite state.sqlite-wal state.sqlite-shm; do
+                [ ! -f "/from/$f" ] || [ -L "/from/$f" ] || cp -p "/from/$f" "/to/$f" || exit 1
+            done'
 }
+
+data_back() { [ ! -d .update/data ] || copy_data .update/data data; }
 
 images_back() {
     docker tag "${IMAGE%:*}:previous" "$IMAGE"
@@ -73,6 +82,8 @@ main() {
         *) die "usage: ./update.sh [--check | --from FOLDER | --rollback]" ;;
     esac
     [ -f .env ] || die "nothing is installed here: run ./install.sh first"
+    OWNER=$(sed -n 's/^SNOWTH_UID=\([0-9]*\)$/\1/p' .env):$(sed -n 's/^SNOWTH_GID=\([0-9]*\)$/\1/p' .env)
+    case "$OWNER" in :* | *:) OWNER=10001:10001 ;; esac
     docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE: run ./install.sh first"
 
     if [ "${1:-}" = --check ]; then
@@ -114,7 +125,8 @@ main() {
     docker compose stop web snowth
     rm -rf .update/data
     mkdir -m 700 .update/data
-    cp -p data/state.sqlite* .update/data/ 2>/dev/null || true
+    [ "$(id -u)" -ne 0 ] || chown "$OWNER" .update/data
+    copy_data data .update/data || go_back "the data cannot be copied"
     docker compose up -d --force-recreate || go_back "it does not start"
 
     step "4/4 Checking that it answers"
