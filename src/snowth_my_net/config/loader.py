@@ -55,6 +55,7 @@ class ResolvedCredential:
     community: Secret | None = None
     auth_key: Secret | None = None
     priv_key: Secret | None = None
+    limits: list | None = None          # nowhere else, whatever its scope (credential_store)
 
     @property
     def name(self) -> str:
@@ -73,6 +74,7 @@ class LoadedConfig:
     drivers: list = field(default_factory=list)          # drivers of Python extensions
     python: list = field(default_factory=list)           # LoadedPython
     base_credentials: list | None = None                 # cfg.credentials before the interface's
+    credential_limits: dict = field(default_factory=dict)    # name -> where its secret may go
     base_features: dict | None = None                    # what features.apply starts from
     paused: frozenset = frozenset()                      # scheduled work the interface stopped
 
@@ -81,7 +83,7 @@ class LoadedConfig:
         resolved, errors, warnings = [], [], []
         base = self.paths.secrets_dir
         for cred in self.cfg.credentials:
-            item = ResolvedCredential(cred)
+            item = ResolvedCredential(cred, limits=self.credential_limits.get(cred.name))
             try:
                 if cred.version == "2c":
                     item.community, w = resolve_secret(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from ipaddress import ip_address
 
 import pytest
 
@@ -10,6 +11,7 @@ from snowth_my_net.cli import main
 from snowth_my_net.config import credential_store, features
 from snowth_my_net.config.loader import load_config
 from snowth_my_net.schedule.planning import cron_lines
+from snowth_my_net.snmp.credentials import candidates_for
 from snowth_my_net.web import features as page
 from snowth_my_net.web.server import Site
 from tests.unit.test_cov_web_snmp import PASSWORD, FixedClock, build_state
@@ -170,29 +172,44 @@ def rewritten(tmp_path, old, new):
     return load_config(config)
 
 
-@pytest.mark.parametrize("allowed, scope", [
-    ("[192.0.2.0/24]", ["192.0.2.0/24", "192.0.2.1/32", "203.0.113.9/32"]),
-    ("[]", ["192.0.2.1/32", "203.0.113.9/32"])])
-def test_a_credential_of_the_file_without_a_scope_keeps_to_the_file(tmp_path, allowed, scope):
+def tried(loaded, address, **how) -> list[str]:
+    return [c.name for c in candidates_for(ip_address(address), loaded.resolve_credentials()[0],
+                                           **how)]
+
+
+@pytest.mark.parametrize("allowed, inside", [("[192.0.2.0/24]", ["office"]), ("[]", [])])
+@pytest.mark.parametrize("override", [None, "", "198.51.100.0/24"])
+def test_a_secret_of_the_file_without_a_scope_keeps_to_the_file(tmp_path, allowed, inside,
+                                                                override):
+    """Even through an entry of the interface that reuses it, saved before the ranges grew."""
     loaded = rewritten(tmp_path, ", scope: [192.0.2.0/24]", "")
     config = loaded.paths.config_file
-    config.write_text(config.read_text().replace("[192.0.2.0/24, 10.1.50.0/24]", allowed))
-    config.write_text(config.read_text() + "devices: [{address: 203.0.113.9}, "
-                      "{address: 203.0.113.0/24}]\n")
+    config.write_text(config.read_text().replace("[192.0.2.0/24, 10.1.50.0/24]", allowed)
+                      + "devices: [{address: 203.0.113.9}, {address: 203.0.113.0/24}]\n")
     loaded = load_config(config)
-    assert loaded.cfg.credentials[0].scope == []            # as the file says
+    assert tried(loaded, "198.51.100.7") == ["office"]       # as the file says: anywhere
+    if override is not None:
+        credential_store.save(loaded, False, "office", "2c", override, {})
     features.set_allowed(loaded, "192.0.2.0/24 198.51.100.0/24")
-    again = load_config(config)
-    assert [str(n) for n in again.cfg.credentials[0].scope] == scope
-    assert page._waiting(again) == ["office"]
-    features.forget(again)
-    assert load_config(config).cfg.credentials[0].scope == []
+    credential_store.apply(loaded)
+    for one in (loaded, load_config(config)):
+        assert tried(one, "198.51.100.7") == [] == tried(one, "203.0.113.10")
+        assert tried(one, "198.51.100.7", forced="office", for_host=True) == []
+        if not override:
+            assert tried(one, "192.0.2.1") == ["office"] == tried(one, "203.0.113.9")
+            assert tried(one, "192.0.2.77") == inside
+            assert tried(one, "192.0.2.1", scoped_only=True) == []     # never for a neighbour
+        assert page._waiting(one) == ["office"]
+    credential_store.save(loaded, False, "office", "2c", "", {"community": "typed-again-now"})
+    assert tried(load_config(config), "198.51.100.7") == ["office"]
+    features.forget(loaded)
+    assert load_config(config).credential_limits == {}
 
 
 def test_a_narrower_range_leaves_a_credential_alone(tmp_path):
     loaded = rewritten(tmp_path, ", scope: [192.0.2.0/24]", "")
     features.set_allowed(loaded, "192.0.2.0/25")
-    assert load_config(loaded.paths.config_file).cfg.credentials[0].scope == []
+    assert load_config(loaded.paths.config_file).credential_limits == {}
 
 
 def test_names_are_never_asked_everywhere(tmp_path):

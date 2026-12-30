@@ -153,7 +153,8 @@ def _waiting(loaded) -> list[str]:
     credential_store.apply(loaded)
     allowed = [n for n in loaded.cfg.discovery.allowed if n]
     return [c.name for c in loaded.cfg.credentials
-            if c.scope and not credential_store.within(allowed, c.scope)]
+            if c.name in loaded.credential_limits
+            or (c.scope and not credential_store.within(allowed, c.scope))]
 
 
 def _switch_services(loaded, on: bool) -> None:

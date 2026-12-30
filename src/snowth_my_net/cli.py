@@ -1336,6 +1336,32 @@ def cmd_hooks_test(args: argparse.Namespace) -> int:
     return hooks_exit(EXIT_OK, results)
 
 
+def cmd_update(args: argparse.Namespace) -> int:
+    """Check, prepare, put in place or take back a release (update.sh and the portable edition
+    run it; nothing here restarts anything)."""
+    from snowth_my_net import updates
+    from snowth_my_net.i18n import Translator, detect_language
+
+    root, source = Path(args.dir).resolve(), Path(args.source) if args.source else None
+    try:
+        if args.do == "rollback":
+            out(f"version {updates.rollback(root, args.edition)} is back in place")
+        elif args.do == "swap":
+            out(f"version {updates.swap(root, args.edition)} is in place")
+        elif args.do == "prepare":
+            found = updates.prepare(root, args.edition, source)
+            out(f"version {found.version} ({found.date}): signature and SHA-256 verified")
+        else:
+            found = updates.latest(args.edition, source)
+            newer = updates.is_newer(found)
+            out(f"installed: {__version__}\navailable: {found.version} ({found.date})"
+                + ("" if newer else " - nothing to do"))
+    except updates.UpdateError as exc:
+        t = Translator(detect_language("auto"))
+        raise ManualError(t(f"upd.err.{exc.key}", **exc.values)) from None
+    return EXIT_OK
+
+
 def cmd_setup(args: argparse.Namespace) -> int:
     """Serve the installation form; exit 0 once it wrote the deployment, 1 if abandoned."""
     from snowth_my_net.setup import wizard
@@ -2151,6 +2177,21 @@ def build_parser() -> argparse.ArgumentParser:
                    help="status passed to the hooks (default ok)")
     h.add_argument("--dry-run", action="store_true", help="print the commands only")
     h.set_defaults(func=cmd_hooks_test)
+
+    p = sub.add_parser("update", parents=[common],
+                       help="check, prepare or take back a signed release (update.sh and the "
+                            "portable edition run it)")
+    p.add_argument("--dir", default=".", help="the deployment folder (default: here)")
+    p.add_argument("--edition", choices=["server", "portable"], default="server")
+    p.add_argument("--from", dest="source", metavar="FOLDER",
+                   help="the files of a release copied there, instead of the network")
+    action = p.add_mutually_exclusive_group()
+    for name, text in (("check", "say which version there is (the default)"),
+                       ("prepare", "fetch it, check its signature, unpack it aside"),
+                       ("swap", "put the prepared version in place, keep the previous one"),
+                       ("rollback", "put the previous version back")):
+        action.add_argument(f"--{name}", dest="do", action="store_const", const=name, help=text)
+    p.set_defaults(func=cmd_update)
 
     p = sub.add_parser("setup", parents=[common],
                        help="the installation form: writes config, secrets, .env and the admin "

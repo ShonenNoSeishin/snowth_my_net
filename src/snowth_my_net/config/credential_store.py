@@ -11,7 +11,6 @@ change applies from the next collect, without a restart.
 from __future__ import annotations
 
 import contextlib
-import dataclasses
 import ipaddress
 import json
 import os
@@ -86,19 +85,24 @@ def ranges_of(loaded) -> list:
     return features.base_of(loaded)["allowed"]
 
 
-def _held(loaded, cred: CredentialCfg) -> CredentialCfg:
-    """A credential the file gives no scope may go wherever the file lets the tool go. Ranges
-    added on the Features page are not the file's: it keeps to the file's own."""
+def _limits(loaded, base: CredentialCfg | None, cred: CredentialCfg, own: list) -> list | None:
+    """Where a secret of the file may go once the Features page added ranges; ``None``: no limit.
+
+    A credential the file gives no scope may go wherever the file lets the tool go. Ranges added
+    in the interface are not the file's: its secret keeps to the file's own, and to the addresses
+    the file names, whatever scope the interface gave it since. This is not a scope: such a
+    credential is still never tried on a neighbour.
+    """
+    if base is None or base.scope or set(needed(cred)) <= set(own):
+        return None                          # limited by its own scope, or typed here
     limits = [n for n in ranges_of(loaded) if n]
-    added = [n for n in loaded.cfg.discovery.allowed if n and not (limits and within([n], limits))]
-    if cred.scope or not added:
-        return cred
+    if all(limits and within([n], limits) for n in loaded.cfg.discovery.allowed if n):
+        return None
     named = [d.address for d in loaded.cfg.devices if d.address.num_addresses == 1]
     for seed in [*loaded.cfg.discovery.seeds, *named]:
         with contextlib.suppress(ValueError):          # a name has no address to write here
             limits.append(ipaddress.ip_network(str(seed), strict=False))
-    # Nothing allowed and no address: an address nothing uses, since no scope means anywhere.
-    return dataclasses.replace(cred, scope=limits or [ipaddress.ip_network("0.0.0.0/32")])
+    return limits
 
 
 def _build(state_dir: Path, item: dict, base: CredentialCfg | None,
@@ -165,16 +169,20 @@ def apply(loaded) -> None:
     """Make ``loaded.cfg.credentials`` what the file and the interface say together."""
     base = base_of(loaded)
     if not loaded.cfg.web.actions:           # the interface changes nothing: the file decides
-        loaded.cfg.credentials = list(base)
+        loaded.cfg.credentials, loaded.credential_limits = list(base), {}
         return
     known = {c.name: c for c in base}
-    merged = {name: _held(loaded, c) for name, c in known.items()}
+    merged, own = dict(known), {}
     for item in _read(loaded.paths.state_dir):
         try:
             merged[item["name"]] = _build(loaded.paths.state_dir, item, known.get(item["name"]),
                                           ranges_of(loaded))
+            own[item["name"]] = item.get("own") or []
         except CredentialError as exc:       # one that is broken never stops the others
             log.warning("SNMP credential %r of the interface is ignored (%s)", item["name"], exc)
+    limits = {name: _limits(loaded, known.get(name), cred, own.get(name, []))
+              for name, cred in merged.items()}
+    loaded.credential_limits = {name: nets for name, nets in limits.items() if nets is not None}
     loaded.cfg.credentials = list(merged.values())
 
 

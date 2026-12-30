@@ -38,10 +38,15 @@ def candidates_for(
 ) -> list[ResolvedCredential]:
     if ip.version == 6 and ip.ipv4_mapped is not None:      # the same host, the same scope rules
         ip = ip.ipv4_mapped
+    def inside(networks: list) -> bool:
+        return any(n and ip.version == n.version and ip in n for n in networks)
+
     def covers(c: ResolvedCredential) -> bool:
+        if c.limits is not None and not inside(c.limits):
+            return False
         if not c.cfg.scope:
             return not scoped_only or bool(forced and for_host)
-        return any(n and ip.version == n.version and ip in n for n in c.cfg.scope)
+        return inside(c.cfg.scope)
 
     in_scope = [c for c in credentials if covers(c)]
     if forced:
