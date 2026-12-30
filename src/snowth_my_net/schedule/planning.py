@@ -45,10 +45,10 @@ def cron_lines(loaded: LoadedConfig, binary: str | None = None,
         base.append("-q")      # cron mails any output; supercronic forwards logs instead
     lines = []
     if cfg.collect:
-        lines.append(CronLine(cfg.collect, [*base, "collect"],
+        lines.append(CronLine(cfg.collect, [*base, "collect", "--scheduled"],
                               "poll the devices (ARP entries expire quickly)"))
     if cfg.export_push:
-        command = [*base, "run", "--no-collect"]
+        command = [*base, "run", "--no-collect", "--scheduled"]
         if not loaded.cfg.push.targets:
             command.append("--no-push")
         lines.append(CronLine(cfg.export_push, command, "export the files and push them"))

@@ -25,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from snowth_my_net.config import credential_store
+from snowth_my_net.config import credential_store, features
 from snowth_my_net.config.loader import LoadedConfig, load_config, parse_config_text
 from snowth_my_net.config.validate import ConfigError
 from snowth_my_net.export.atomic import atomic_write
@@ -52,7 +52,7 @@ VARIABLE = re.compile(r"SNOWTH_MISSION_[0-9]{1,4}")
 STATE_FILES = tuple(f"state/{name}" for name in (
     "state.sqlite", "node_names.json", "services_settings.json", "services_cursor.json",
     "weak_communities.json", "integrations_status.json", "oui.tsv.gz",
-    credential_store.STORE_NAME))
+    credential_store.STORE_NAME, features.STORE_NAME))
 LEFT_OUT = re.compile(r"(-wal|-shm|\.lock)$|^web_sessions\.json$|^\..*\.tmp-|^state\.sqlite$")
 
 
@@ -354,7 +354,8 @@ class Mission:
                 now = datetime.now().astimezone()
                 minute = now.replace(second=0, microsecond=0)
                 if minute != last_minute and (first or expression.matches(minute)):
-                    self.server.site.jobs.start("collect", "schedule")
+                    if "collect" not in self.loaded.paused:
+                        self.server.site.jobs.start("collect", "schedule")
                     first = False
                 elif minute != last_minute and minute.minute % 30 == 0:
                     self._scan_if_due(now)

@@ -56,7 +56,7 @@ from snowth_my_net.snmp import audit
 from snowth_my_net.snmp.target import split_host_port
 from snowth_my_net.state.db import StateError, open_db
 from snowth_my_net.state.repo import Repo
-from snowth_my_net.web import doctext, nodeimport, pages, portpages, snmp, topology
+from snowth_my_net.web import doctext, features, nodeimport, pages, portpages, snmp, topology
 from snowth_my_net.web import scan as scanpage
 from snowth_my_net.web.accounts import (
     MIN_LENGTH,
@@ -107,7 +107,7 @@ REPORT_TYPE = "text/html; charset=utf-8; report"
 CONTENT_TYPES = {".csv": "text/csv; charset=utf-8", ".json": "application/json; charset=utf-8",
                  ".html": "text/html; charset=utf-8", ".dot": "text/plain; charset=utf-8",
                  ".mmd": "text/plain; charset=utf-8"}
-MAX_FORM_BYTES = 4096
+MAX_FORM_BYTES = 16384
 LOCK_WAIT = 5.0                # seconds a change made in the browser waits for a running collect
 IMPORT_PATH = "/import"
 IMPORT_POSTS = (IMPORT_PATH, IMPORT_PATH + "/log")
@@ -128,10 +128,11 @@ NAV = (Page("/", "tab.devices"), Page("/ports", "tab.ports"), Page("/nodes", "ta
        Page("/runs", "tab.runs"),
        Page("/files", "web.tab.files"), Page("/docs", "web.tab.docs"))
 SNMP_PAGE = Page("/snmp", "web.snmp.tab")
+FEATURES_PAGE = Page("/features", "feat.title")
 ACCOUNTS_PAGE = Page("/accounts", "web.accounts.tab")
 MISSION_PAGE = Page("/mission", "mission.tab")
 APPLICATION_MAX = 64                       # an application label, as typed on the Services page
-LOCKED_PAGES = ("/snmp", "/accounts", "/workloads")   # the password again before they open
+LOCKED_PAGES = ("/snmp", "/accounts", "/workloads", "/features")   # the password again first
 FLASH_SECONDS = 300                        # a result not shown by then is dropped
 WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", "/services-run",
                "/services-settings", "/integrations", "/mission",
@@ -454,7 +455,7 @@ class Site:
     def shell(self, active: str, title: str, body: str, subtitle: str = "",
               logged_in: bool = True, t=None, refresh: int = 0, script: str = "") -> bytes:
         t = t or self.t
-        pages_shown = (*NAV, *((SNMP_PAGE,) if self.manageable else ()),
+        pages_shown = (*NAV, *((SNMP_PAGE, FEATURES_PAGE) if self.manageable else ()),
                        *((ACCOUNTS_PAGE,) if self.administrable and not self.portable else ()),
                        *((MISSION_PAGE,) if self.portable and self.administrable else ()))
         nav = "".join(
@@ -660,7 +661,8 @@ class Site:
         Push sends the inventory out of this machine: an admin's decision, not an operator's."""
         cfg = self.loaded.cfg
         return [what for what in ACTIONS
-                if (what != "push" or (cfg.push.targets and self.may("admin")))
+                if (what != "push" or (cfg.push.targets and self.may("admin")
+                                         and "push" not in self.loaded.paused))
                 and (what != "names" or cfg.names.probe)]
 
     def start_job(self, what: str, user: str, t=None) -> tuple[int, str, bytes]:
@@ -1033,7 +1035,7 @@ class Site:
         may sign in."""
         target = target if target in LOCKED_PAGES else "/snmp"
         title = {"/snmp": t("web.snmp.title"), "/accounts": t("web.accounts.title"),
-                 "/workloads": t("web.tab.workloads")}[target]
+                 "/workloads": t("web.tab.workloads"), "/features": t("feat.title")}[target]
         error = f'<p class="error">{esc(message)}</p>' if message else ""
         body = (f'<form class="login" method="post" action="/confirm">'
                 f'<input type="hidden" name="next" value="{esc(target)}">'
@@ -1704,11 +1706,13 @@ class Site:
         if path == "/login":
             return HTTPStatus.SEE_OTHER, "/", b""       # already signed in
         who = self.request.user
-        if path == "/snmp":
+        if path in ("/snmp", "/features"):
             if not self.manageable:
                 return self.refusal_page(t, self.guarded and self.loaded.cfg.web.actions)
             if not self.sessions.confirmed(token):
-                return HTTPStatus.OK, html_type, self.confirm_page(t)
+                return HTTPStatus.OK, html_type, self.confirm_page(t, target=path)
+            if path == "/features":
+                return HTTPStatus.OK, html_type, features.page(self, t)
             return HTTPStatus.OK, html_type, self.snmp_page(t)
         if path == "/mission" and self.portable is not None and self.administrable:
             from snowth_my_net.web import mission
@@ -2098,12 +2102,13 @@ class Handler(BaseHTTPRequestHandler):
         token = parse_cookie(self.headers.get("Cookie"))
         site.serving(site.sessions.user_of(token) if site.guarded else None)
         if parsed.path not in ("/login", "/logout", "/password", "/name", "/action",
-                               "/snmp", "/confirm", "/accounts", "/scan", "/service-label",
-                               "/services-run", "/services-settings", "/integrations",
+                               "/snmp", "/confirm", "/accounts", "/features", "/scan",
+                               "/service-label", "/services-run", "/services-settings",
+                               "/integrations",
                                "/mission", *IMPORT_POSTS):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        if parsed.path in ("/snmp", "/confirm", "/accounts"):
+        if parsed.path in ("/snmp", "/confirm", "/accounts", "/features"):
             self.manage(parsed.path, token)
             return
         if not site.guarded:                   # no account: read-only, nothing is accepted
@@ -2190,18 +2195,20 @@ class Handler(BaseHTTPRequestHandler):
         self.finish_response(status, where, body, set_cookie=new_token)
 
     def manage(self, path: str, token: str | None) -> None:
-        """POST /confirm, /snmp and /accounts: an admin, their password again, then the change."""
+        """POST /confirm, /snmp, /features and /accounts: an admin, their password again, then
+        the change."""
         site = self.server.site
         lang = site.translator(parse_cookie(self.headers.get("Cookie"), LANG_COOKIE))
         user = site.sessions.user_of(token)
-        exists = site.guarded and (path != "/snmp" or site.loaded.cfg.web.actions)
+        settings = path in ("/snmp", "/features")
+        exists = site.guarded and (not settings or site.loaded.cfg.web.actions)
         if not exists:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if user is None:
             self.finish_response(HTTPStatus.SEE_OTHER, "/login", b"")
             return
-        allowed = site.manageable if path == "/snmp" else site.administrable
+        allowed = site.manageable if settings else site.administrable
         if not allowed:
             log.warning("refused %s to %r: role %s", path, user, site.role() or "none")
             self.send_error(HTTPStatus.FORBIDDEN, "your role does not allow this")
@@ -2221,6 +2228,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/accounts":
             status, where, body = site.manage_accounts(form, user, lang, token)
+        elif path == "/features":
+            status, where, body = features.act(site, form, user, lang)
         else:
             status, where, body = site.manage_snmp(form, user, lang)
         self.finish_response(status, where, body)
@@ -2252,7 +2261,8 @@ class Handler(BaseHTTPRequestHandler):
         declared = content_length(self.headers) or 0
         if declared > MAX_FORM_BYTES:          # what is left unread must not become a request
             self.close_connection = True
-        length = min(declared, MAX_FORM_BYTES)
+            return {}                          # nor half a form (a range cut short) a whole one
+        length = declared
         if length <= 0:
             return {}
         return parse_qs(self.rfile.read(length).decode("utf-8", errors="replace"))

@@ -644,6 +644,36 @@ button.link { background: none; border: 0; color: var(--accent); cursor: pointer
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .svc-head button.primary:disabled { opacity: .55; cursor: progress; }
 
+/* Features page: one line per feature, one switch at its end. */
+.feats { max-width: 860px; margin: 0 0 20px; }
+.feats h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+.feats ul { list-style: none; margin: 0; padding: 0; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; }
+li.feat { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px;
+  padding: 10px 14px; font-size: 13.5px; }
+li.feat + li.feat { border-top: 1px solid var(--line); }
+li.feat p, .feat-ranges p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+li.feat > .btn, li.feat > form { flex: none; }
+.feat-here { margin-left: 8px; font-size: 11.5px; color: var(--accent); }
+.feat-state { color: var(--muted); font-size: 12.5px; text-align: right; max-width: 18em; }
+button.switch { font: inherit; font-size: 12.5px; color: var(--muted); background: none; border: 0;
+  cursor: pointer; display: inline-flex; flex-direction: row-reverse; align-items: center;
+  gap: 8px; padding: 6px 0; min-height: 32px; }
+button.switch::before { content: ""; width: 34px; height: 18px; border-radius: 9px;
+  border: 1px solid var(--muted);
+  background: radial-gradient(circle at 9px 50%, var(--muted) 5.5px, transparent 6px); }
+button.switch.on { color: var(--text); }
+button.switch.on::before { border-color: var(--accent); background:
+  radial-gradient(circle at 25px 50%, var(--panel) 5.5px, transparent 6px) var(--accent); }
+.feat-ranges { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px 14px; font-size: 13.5px; }
+.feat-ranges textarea { display: block; width: 100%; box-sizing: border-box; margin: 6px 0;
+  font-family: var(--mono); font-size: 13px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.feat-ranges button { font: inherit; font-size: 13px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 14px; cursor: pointer;
+  margin: 8px 0 0; }
+
 /* Containers & VMs: the integrations, one line each, and the add form folded away. */
 .wl-panel { margin: 0 0 16px; }
 .wl-panel h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }

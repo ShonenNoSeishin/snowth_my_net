@@ -202,6 +202,10 @@ class Wizard:
         services = select("services", "setup.services", [("off", t("setup.services_off")),
                                                          ("on", t("setup.services_on"))], "off",
                           "setup.services_help")
+        choice = [("off", t("setup.services_off")), ("on", t("feat.on"))]
+        services += select("names", "feat.names", choice, "off", "feat.does.names")
+        services += select("port_scan", "feat.port_scan", choice, "off", "feat.does.port_scan")
+        services += f'<p class="note">{esc(t("setup.later"))}</p>'
         collect = select("collect_minutes", "setup.collect", minutes, "10", "setup.collect_help")
         first = account = access = ""
         if portable:

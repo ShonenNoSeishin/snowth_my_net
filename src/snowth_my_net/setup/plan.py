@@ -81,6 +81,8 @@ class Plan:
     tls_hosts: list[str] = field(default_factory=lambda: ["localhost", "127.0.0.1"])
     timezone: str = "UTC"
     services: bool = False                    # the nightly service scan (off unless ticked)
+    names: bool = False                       # NetBIOS, LLMNR, mDNS inside the ranges
+    port_scan: bool = False                   # the scan page of one address
     mission: str = ""                         # portable: what the mission is called
     uid: int = 10001
     gid: int = 10001
@@ -123,6 +125,11 @@ class Plan:
         }
         if self.services:
             data["services"] = {"enabled": True}
+        if self.names:
+            data["names"] = {"probe": ["netbios", "llmnr", "mdns"],
+                             "networks": list(self.allowed)}
+        if self.port_scan:
+            data["web"]["nmap"] = True
         header = ("# Written by 'snowth_my_net setup'. Secrets are not here: each one is a file\n"
                   "# in secrets/ (mode 600), named below. Run the setup again to change this,\n"
                   "# or edit it by hand: every key is described in docs/en/config.md.\n")
@@ -286,7 +293,8 @@ def read_form(form: dict, t, defaults: dict | None = None) -> tuple[Plan | None,
         return None, errors
     plan = Plan(mode, language, seeds, allowed, exclude, credentials, admin, password,
                 minutes, hours, https_port, http_port, bind, list(dict.fromkeys(tls_hosts)),
-                timezone, _one(form, "services") == "on", _one(form, "mission"),
+                timezone, _one(form, "services") == "on", _one(form, "names") == "on",
+                _one(form, "port_scan") == "on", _one(form, "mission"),
                 int(defaults.get("uid", 10001)), int(defaults.get("gid", 10001)))
     try:
         plan.config_text()

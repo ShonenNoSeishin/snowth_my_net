@@ -211,8 +211,18 @@ def status_of(code: int, something_done: bool) -> str:
     return "ok" if code == EXIT_OK else ("partial" if something_done else "failed")
 
 
+def _switched_off(args: argparse.Namespace, loaded: LoadedConfig, what: str) -> bool:
+    """True for what the scheduler starts when the Features page stopped it."""
+    if not getattr(args, "scheduled", False) or what not in loaded.paused:
+        return False
+    log.debug("%s: switched off on the Features page", what)
+    return True
+
+
 def cmd_collect(args: argparse.Namespace, mode: str = "collect") -> int:
     loaded = load(args)
+    if _switched_off(args, loaded, "collect"):
+        return EXIT_OK
     cfg = loaded.cfg
     creds = resolved_credentials(loaded)
     only = set(args.device) if args.device else None
@@ -370,6 +380,8 @@ def cmd_push(args: argparse.Namespace) -> int:
     from snowth_my_net.push.http import PushError, push_all
 
     loaded = load(args)
+    if "push" in loaded.paused:
+        raise ManualError("push is switched off on the Features page of the interface")
     with Locked(loaded, "push", loaded.cfg.general.lock_wait.default):
         try:
             outcomes, warnings = push_all(loaded, target_name=args.target, files=args.file,
@@ -395,6 +407,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     from snowth_my_net.push.http import push_all
 
     loaded = load(args)
+    if _switched_off(args, loaded, "export"):
+        return EXIT_OK
     cfg = loaded.cfg
     codes = []
     payload: dict = {}
@@ -423,7 +437,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     out(f"FAILED {name}: {reason}")
         finally:
             conn.close()
-        if not args.no_push and cfg.push.targets:
+        if not args.no_push and cfg.push.targets and "push" not in loaded.paused:
             failed = {name: f"export failed in this run: {reason}"
                       for name, reason in result.failed}
             outcomes, warnings = push_all(loaded, wait=args.wait, available=failed)
@@ -492,12 +506,15 @@ def cmd_health(args: argparse.Namespace) -> int:
         finally:
             conn.close()
     age = None if last is None else now - last["finished_at"]
-    healthy = age is not None and age <= max_age
+    paused = "collect" in loaded.paused          # stopped on purpose: nothing is late
+    healthy = paused or (age is not None and age <= max_age)
     if args.json:
         out_json({"healthy": healthy, "age_s": age, "max_age_s": max_age, "max_age_from": origin,
-                  "last_collect": None if last is None else {
+                  "paused": paused, "last_collect": None if last is None else {
                       "run_id": last["id"], "finished_at": iso_z(last["finished_at"]),
                       "status": last["status"]}})
+    elif paused:
+        out("OK: the automatic collect is switched off on the Features page")
     elif last is None:
         out(f"UNHEALTHY: no successful collect yet (max age {max_age}s, {origin})")
     else:
@@ -1995,6 +2012,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("collect", parents=[common], help="poll every device and update the state")
     p.add_argument("--device", action="append", metavar="ADDR", help="only this address")
     p.add_argument("--no-hooks", action="store_true", help="do not run hooks.after_collect")
+    p.add_argument("--scheduled", action="store_true",
+                   help="exit at once if the Features page switched the automatic collect off")
     p.set_defaults(func=cmd_collect)
 
     p = sub.add_parser("export", parents=[common], help="write CSV/JSON/map outputs")
@@ -2019,6 +2038,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wait", action="store_true", default=None,
                    help="wait for 202 jobs to finish (poll:)")
     p.add_argument("--no-hooks", action="store_true", help="do not run any hook")
+    p.add_argument("--scheduled", action="store_true",
+                   help="exit at once if the Features page switched the automatic export off")
     p.set_defaults(func=cmd_run)
 
     p = sub.add_parser("cron", parents=[common], help="scheduling helpers")

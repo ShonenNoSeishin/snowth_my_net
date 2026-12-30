@@ -600,6 +600,9 @@ WEB = {
     "setup.timezone_help": ("e.g. Europe/Brussels; the files themselves stay in UTC.",
                             "Par exemple Europe/Brussels ; les fichiers eux-mêmes restent en "
                             "UTC."),
+    "setup.later": (
+        "All of this can be turned on or off later, on the Features page.",
+        "Tout ceci s'active ou se désactive ensuite, sur la page Fonctionnalités."),
     "setup.services": ("Service scan", "Scan de services"),
     "setup.services_off": ("off", "désactivé"),
     "setup.services_on": ("every night at 02:00", "chaque nuit à 02:00"),
@@ -918,6 +921,102 @@ WEB = {
         "integrations: in the configuration.",
         "Rien pour l'instant : ajoutez une intégration (Docker, Podman, Proxmox VE) ci-dessus, "
         "ou sous integrations: dans la configuration."),
+    "feat.title": ("Features", "Fonctionnalités"),
+    "feat.intro": (
+        "Every switch in one place. What you set here applies from the next collect, export or "
+        "scan, without a restart, and wins over the configuration file.",
+        "Tous les interrupteurs au même endroit. Ce que vous réglez ici s'applique dès la "
+        "prochaine collecte, export ou scan, sans redémarrage, et prime sur le fichier de "
+        "configuration."),
+    "feat.on": ("on", "activé"),
+    "feat.off": ("off", "désactivé"),
+    "feat.here": ("set here", "réglé ici"),
+    "feat.see": ("See", "Voir"),
+    "feat.group.auto": ("What runs by itself", "Ce qui tourne tout seul"),
+    "feat.group.find": ("How the network is explored", "Comment le réseau est exploré"),
+    "feat.group.scan": ("Services, containers and ports", "Services, conteneurs et ports"),
+    "feat.collect": ("Automatic collect", "Collecte automatique"),
+    "feat.does.collect": (
+        "Reads the devices over SNMP on schedule. Off, the Collect button still works.",
+        "Lit les équipements en SNMP selon l'horaire. Désactivée, le bouton Collecte marche "
+        "toujours."),
+    "feat.export": ("Automatic export", "Export automatique"),
+    "feat.does.export": (
+        "Writes the files (CSV, map, summary) on schedule. Off, the Export button still works.",
+        "Écrit les fichiers (CSV, carte, synthèse) selon l'horaire. Désactivé, le bouton Export "
+        "marche toujours."),
+    "feat.push": ("Push to other tools", "Envoi vers d'autres outils"),
+    "feat.does.push": (
+        "Sends the exported files to the targets of the configuration. Off, nothing leaves, not "
+        "even with the button.",
+        "Envoie les fichiers exportés aux destinations de la configuration. Désactivé, rien ne "
+        "part, même avec le bouton."),
+    "feat.follow": ("Follow the neighbours", "Suivre les voisins"),
+    "feat.does.follow": (
+        "A device announced over LLDP or CDP is asked too, inside the allowed ranges.",
+        "Un équipement annoncé en LLDP ou CDP est interrogé aussi, dans les plages autorisées."),
+    "feat.dns": ("Names from the DNS", "Noms par le DNS"),
+    "feat.does.dns": ("Asks the DNS server for the name of each address, at export.",
+                      "Demande au serveur DNS le nom de chaque adresse, à l'export."),
+    "feat.names": ("Ask the hosts their name", "Demander leur nom aux hôtes"),
+    "feat.does.names": (
+        "NetBIOS, LLMNR and mDNS: one packet per address and protocol. An intrusion detection "
+        "system may notice it.",
+        "NetBIOS, LLMNR et mDNS : un paquet par adresse et par protocole. Un système de détection "
+        "d'intrusion peut le remarquer."),
+    "feat.services": ("Service scan", "Scan de services"),
+    "feat.does.services": (
+        "Connects to the ports of the known hosts, every night, to say what they run. An "
+        "intrusion detection system may notice it.",
+        "Se connecte chaque nuit aux ports des hôtes connus pour dire ce qu'ils font tourner. Un "
+        "système de détection d'intrusion peut le remarquer."),
+    "feat.port_scan": ("Port scan of one address", "Scan de ports d'une adresse"),
+    "feat.does.port_scan": (
+        "The IP of a device opens a page where an admin starts a scan of that address alone.",
+        "L'IP d'un équipement ouvre une page où un admin lance un scan de cette seule adresse."),
+    "feat.integrations": ("Docker, Podman, Proxmox", "Docker, Podman, Proxmox"),
+    "feat.does.integrations": (
+        "Lists the containers and virtual machines; each server is turned on by itself.",
+        "Liste les conteneurs et les machines virtuelles ; chaque serveur s'active séparément."),
+    "feat.integrations_state": ("{on} on, of {count}", "{on} active(s) sur {count}"),
+    "feat.missing.collect": ("no schedule in the configuration",
+                             "aucun horaire dans la configuration"),
+    "feat.missing.export": ("no schedule in the configuration",
+                            "aucun horaire dans la configuration"),
+    "feat.missing.push": ("no target in the configuration",
+                          "aucune destination dans la configuration"),
+    "feat.missing.nmap": ("nmap is not installed on this machine",
+                          "nmap n'est pas installé sur cette machine"),
+    "feat.ranges": ("Where the tool may go", "Où l'outil a le droit d'aller"),
+    "feat.allowed": ("Allowed ranges, one per line", "Plages autorisées, une par ligne"),
+    "feat.does.allowed": (
+        "Neighbours, scans and addresses added by hand stay inside these ranges; the excluded "
+        "ones of the configuration stay excluded. An SNMP secret keeps to the ranges it was typed "
+        "for: to use it on a new one, type it again.",
+        "Les voisins suivis, les scans et les adresses ajoutées à la main restent dans ces plages ;"
+        " celles que la configuration exclut restent exclues. Un secret SNMP reste limité aux "
+        "plages pour lesquelles il a été saisi : pour l'utiliser sur une nouvelle, retapez-le."),
+    "feat.to_snmp": ("SNMP credentials", "Accès SNMP"),
+    "feat.save": ("Save", "Enregistrer"),
+    "feat.waiting": (
+        "To read the new ranges, type the secret again on the SNMP page for: {names}.",
+        "Pour lire les nouvelles plages, retapez le secret sur la page SNMP pour : {names}."),
+    "feat.reset": ("Back to the configuration file", "Revenir au fichier de configuration"),
+    "feat.reset_confirm": ("Forget everything set on this page?",
+                           "Oublier tout ce qui est réglé sur cette page ?"),
+    "feat.done.on": ("{name}: on.", "{name} : activé."),
+    "feat.done.off": ("{name}: off.", "{name} : désactivé."),
+    "feat.done.reset": ("The configuration file decides again.",
+                        "Le fichier de configuration décide à nouveau."),
+    "feat.done.allowed": ("{count} allowed range(s) saved.",
+                          "{count} plage(s) autorisée(s) enregistrée(s)."),
+    "feat.err.unknown": ("This cannot be switched here.", "Ceci ne se règle pas ici."),
+    "feat.err.empty": ("Give at least one range.", "Donnez au moins une plage."),
+    "feat.err.many": ("{max} ranges at most.", "{max} plages au maximum."),
+    "feat.err.network": ("{item} is not a range (example: 192.0.2.0/24).",
+                         "{item} n'est pas une plage (exemple : 192.0.2.0/24)."),
+    "feat.err.wide": ("{item} is too wide: /{widest} at most here.",
+                      "{item} est trop large : /{widest} au maximum ici."),
     "wl.integrations": ("Integrations", "Intégrations"),
     "wl.manage": ("Manage the integrations (password again)",
                   "Gérer les intégrations (mot de passe redemandé)"),

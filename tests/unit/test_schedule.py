@@ -58,13 +58,13 @@ def test_crontab_lines(tmp_path):
     text = render_crontab(loaded, binary="/opt/pipx/bin/snowth_my_net")
     config = str((tmp_path / "config.yml").resolve())
     assert "CRON_TZ=Europe/Brussels" in text
-    assert f"*/10 * * * * /opt/pipx/bin/snowth_my_net --config {config} -q collect" in text
-    assert f"0 11,18 * * * /opt/pipx/bin/snowth_my_net --config {config} -q run --no-collect" \
-        in text
+    command = f"/opt/pipx/bin/snowth_my_net --config {config} -q"
+    assert f"*/10 * * * * {command} collect --scheduled" in text
+    assert f"0 11,18 * * * {command} run --no-collect --scheduled" in text
     crond = render_crontab(loaded, "cron.d", user="snowth", binary="/usr/bin/snowth_my_net")
     assert "*/10 * * * * snowth /usr/bin/snowth_my_net" in crond and "SHELL=/bin/sh" in crond
     no_push = render_crontab(cfg(tmp_path, "  collect: null"), binary="s")
-    assert "collect\n" not in no_push and "run --no-collect --no-push" in no_push
+    assert " collect " not in no_push and "run --no-collect --scheduled --no-push" in no_push
 
 
 def test_health_max_age(tmp_path):

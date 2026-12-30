@@ -223,7 +223,7 @@ def test_cron_lines_without_quiet_or_schedules(tmp_path):
                                                      config_path="/etc/c.yml", quiet=False)
                 if "run" in line.command)
     assert line.command == ["/bin/snowth", "--config", "/etc/c.yml", "run", "--no-collect",
-                            "--no-push"]
+                            "--scheduled", "--no-push"]
     assert Path(line.command[0]).name == "snowth"
     loaded.reports.append(LoadedReport(ReportCfg("weekly", dataset="devices", schedule="0 7 * * 1"),
                                        "tui"))
