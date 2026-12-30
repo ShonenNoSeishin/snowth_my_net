@@ -214,7 +214,7 @@ reconnaissance. Only what `discovery` may query is scanned, at a capped rate, at
 | `services.targets` | `known` | `known`: the addresses the tool already knows (polled devices, nodes seen in ARP) — quiet and quick. `ranges`: every address of `services.ranges` — finds hosts nothing else saw, slower and noisier. |
 | `services.ranges` | `[]` | For `targets: ranges`; empty: `discovery.allowed`. A /16 at most per run. |
 | `services.profile` | `common` | `quick` (100 ports), `common` (1000 ports, versions), `all` (65535 ports, versions). |
-| `services.rate` | `100` | Probes a second for the whole scan, at most (`nmap --max-rate`). |
+| `services.rate` | `500` | Connections started a second for the whole scan, at most. |
 | `services.http_probe` | `true` | Read the title and the Server header of the web pages found: they name the application behind a proxy. |
 | `services.max_duration` | `10800` | A run stops there and the next one goes on from where it stopped. |
 | `services.stale_after` | `1209600` | A service no scan found since then is shown as gone (14 days). |

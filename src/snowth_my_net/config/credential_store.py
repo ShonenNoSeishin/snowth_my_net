@@ -71,7 +71,14 @@ def _secret(state_dir: Path, name: str, field: str) -> Path:
     return state_dir / SECRETS_DIR / f"{name}.{field}"
 
 
-def _build(state_dir: Path, item: dict, base: CredentialCfg | None) -> CredentialCfg:
+def within(scope: list, limits: list) -> bool:
+    """True when every address of ``scope`` (empty: any) is one ``limits`` allows."""
+    return not limits or (bool(scope) and all(
+        any(n.version == m.version and n.subnet_of(m) for m in limits) for n in scope))
+
+
+def _build(state_dir: Path, item: dict, base: CredentialCfg | None,
+           allowed: list | None = None) -> CredentialCfg:
     """The credential an entry stands for; CredentialError when a secret of it is nowhere."""
     name, version = item["name"], item["version"]
     try:
@@ -94,10 +101,17 @@ def _build(state_dir: Path, item: dict, base: CredentialCfg | None) -> Credentia
             setattr(cred, f"{field}_file", str(path.resolve()))
         elif base is not None and base.version == version and (
                 getattr(base, f"{field}_file") or getattr(base, f"{field}_env")):
+            cred.scope = cred.scope or list(base.scope)
+            if not within(cred.scope, base.scope):    # a secret goes where its owner said
+                raise CredentialError("wider")
             setattr(cred, f"{field}_file", getattr(base, f"{field}_file"))
             setattr(cred, f"{field}_env", getattr(base, f"{field}_env"))
         else:
             raise CredentialError("missing", field=field)
+    if not cred.scope and set(needed(cred)) <= set(item.get("own") or []):
+        # "Every allowed range", said by the person who typed it: a scope like another, so that
+        # a device a neighbour announced inside those ranges is asked too.
+        cred.scope = [n for n in allowed or [] if n and n.prefixlen]
     problems = cred.check()
     if problems:
         raise CredentialError("invalid", reason="; ".join(problems))
@@ -128,7 +142,8 @@ def apply(loaded) -> None:
     merged = dict(known)
     for item in _read(loaded.paths.state_dir):
         try:
-            merged[item["name"]] = _build(loaded.paths.state_dir, item, known.get(item["name"]))
+            merged[item["name"]] = _build(loaded.paths.state_dir, item, known.get(item["name"]),
+                                          loaded.cfg.discovery.allowed)
         except CredentialError as exc:       # one that is broken never stops the others
             log.warning("SNMP credential %r of the interface is ignored (%s)", item["name"], exc)
     loaded.cfg.credentials = list(merged.values())
@@ -197,10 +212,17 @@ def save(loaded, new: bool, name: str, version: str, scope: str, secrets: dict[s
             raise CredentialError("missing", field=field)
     if auth_protocol not in ("", *AUTH_PROTOCOLS) or priv_protocol not in ("", *PRIV_PROTOCOLS):
         raise CredentialError("protocol")
+    # Sending a secret to more addresses takes knowing it: a session left open is not enough.
+    now = next((c for c in loaded.cfg.credentials if c.name == name), None)
+    kept_secret = now is not None and set(needed(now)) - set(written)
+    asked = [ipaddress.ip_network(n) for n in networks]
+    if kept_secret and now.version == version and not within(asked, now.scope) and not (
+            not asked and set(now.scope) == {n for n in loaded.cfg.discovery.allowed if n}):
+        raise CredentialError("wider")
     for field, value in written.items():
         REDACTOR.add(value)
         _write(_secret(state_dir, name, field), value.encode())
-    cred = _build(state_dir, item, base.get(name))
+    cred = _build(state_dir, item, base.get(name), loaded.cfg.discovery.allowed)
     _store(state_dir, [i for i in items if i["name"] != name] + [item])
     _tidy(state_dir)
     apply(loaded)

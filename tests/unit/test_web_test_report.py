@@ -35,7 +35,7 @@ EN = Translator("en")
     ("it announces no management address", "aucune adresse d'administration"),
     ("capabilities phone,station: a phone, a station or an endpoint is never polled",
      "capacités phone, poste : un téléphone"),
-    ("outside discovery.allowed; excluded", "hors de discovery.allowed; exclue"),
+    ("outside discovery.allowed; excluded", "hors des plages autorisées; exclue"),
 ])
 def test_the_reasons_read_in_french(stored, expected):
     assert expected in say(stored, FR)
@@ -83,8 +83,8 @@ def test_a_collect_where_nothing_answered_is_failed_not_partial():
     job = jobs.Job("collect", "alice", 0.0, finished_at=3.0, exit_code=1)
     job.said, job.outcome = jobs.phrase("collect", report), jobs.outcome("collect", report)
     assert job.status == "failed"
-    assert job.text(FR) == "0/2 équipements, 0 erreur(s)"
-    assert job.text(EN) == "0/2 devices, 0 error(s)"
+    assert job.text(FR) == "aucun des 2 équipement(s) n'a répondu"
+    assert job.text(EN) == "none of the 2 device(s) answered"
     some = done({"stats": {"devices": 2, "reachable": 1}})
     assert jobs.outcome("collect", some) == "" and jobs.outcome("export", report) == ""
 

@@ -18,10 +18,12 @@ from pathlib import Path
 
 from snowth_my_net.config.loader import LoadedConfig
 from snowth_my_net.enrich import scan
+from snowth_my_net.services import settings, sweep
 from snowth_my_net.services.identify import Match, Rules
 from snowth_my_net.services.identify import load as load_rules
 
-BATCH = 64                        # addresses per nmap call: a crash or a stop loses little
+BATCH = 32                        # addresses at a time: a crash or a stop loses little
+BATCH_SECONDS = 1800              # and what a batch may take when no port answers
 MAX_TARGETS = 65536               # one /16 at most per run, whatever the ranges say
 CURSOR_NAME = "services_cursor.json"
 
@@ -33,6 +35,8 @@ class Outcome:
     services: int = 0
     unclaimed: int = 0
     suspect: int = 0
+    silent: int = 0                # no port of it answered, not even to refuse
+    outside: int = 0               # known, but not where discovery may go: never scanned
     remaining: int = 0             # addresses left for the next run (stopped at max_duration)
     skipped: list[str] = field(default_factory=list)
 
@@ -63,13 +67,15 @@ def targets(loaded: LoadedConfig, known: list[str]) -> list[str]:
 
 
 def run(loaded: LoadedConfig, known: list[str], vendors: dict[str, str], save,
-        clock=time.monotonic, scanner=scan.run) -> Outcome:
+        clock=time.monotonic, scanner=None) -> Outcome:
     """Scan the next addresses until done or out of time; ``save(results, matches)`` keeps
     each batch as soon as it is done (a stopped run loses nothing it found)."""
     cfg = loaded.cfg.services
     rules = rules_for(loaded)
     wanted = targets(loaded, known)
     outcome = Outcome()
+    if cfg.targets == "known":
+        outcome.outside = len({a for a in known if _is_ip(a)}) - len(wanted)
     if not wanted:
         return outcome
     cursor_file = loaded.paths.state_dir / CURSOR_NAME
@@ -80,11 +86,15 @@ def run(loaded: LoadedConfig, known: list[str], vendors: dict[str, str], save,
     order = wanted[start:] + wanted[:start]          # go on where the last run stopped
     began = clock()
     done = 0
-    for index in range(0, len(order), BATCH):
+    scanner = scanner or sweep.look
+    ports = rules.tcp_ports()
+    size = batch_size(cfg.profile, cfg.rate)
+    for index in range(0, len(order), size):
         if clock() - began > cfg.max_duration:
             break
-        batch = order[index:index + BATCH]
-        results = scanner(batch, cfg.profile, rate=cfg.rate, http=cfg.http_probe)
+        batch = order[index:index + size]
+        results = scanner(batch, cfg.profile, rate=cfg.rate, http=cfg.http_probe, ports=ports,
+                          known=set(known))
         matches: dict[str, list[tuple[dict, Match]]] = {}
         for host in results:
             outcome.scanned += 1
@@ -92,6 +102,7 @@ def run(loaded: LoadedConfig, known: list[str], vendors: dict[str, str], save,
                 outcome.suspect += 1                  # a device in the path answered for it
                 continue
             if host["status"] != "ok":
+                outcome.silent += 1
                 continue
             outcome.up += 1
             found = [(port, rules.identify(port, vendors.get(host["address"], "")))
@@ -106,6 +117,13 @@ def run(loaded: LoadedConfig, known: list[str], vendors: dict[str, str], save,
     if outcome.remaining == 0:
         _write_cursor(cursor_file, key, 0)
     return outcome
+
+
+def batch_size(profile: str, rate: int) -> int:
+    """Fewer addresses at a time when the rate is low or the ports many: a run looks at the
+    clock between two batches only."""
+    one = sweep.seconds(1, settings.PORTS[profile], rate)
+    return max(1, min(BATCH, BATCH_SECONDS // one))
 
 
 def _cursor(path: Path, key: str) -> int:

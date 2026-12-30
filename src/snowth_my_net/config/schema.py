@@ -395,7 +395,7 @@ class ServicesCfg:
     targets: Literal["known", "ranges"] = "known"
     ranges: list[Network] = field(default_factory=list)   # empty: discovery.allowed
     profile: Literal["quick", "common", "all"] = "common"
-    rate: int = 100                     # probes per second, the whole scan (nmap --max-rate)
+    rate: int = 500                     # connections started a second, the whole scan
     http_probe: bool = True             # read the page title and Server header of web ports
     max_duration: Duration = 3 * 3600   # a run stops there; the rest is scanned next time
     stale_after: Duration = 14 * 86400  # a service not seen since: shown as gone, then purged

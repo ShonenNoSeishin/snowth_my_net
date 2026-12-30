@@ -53,6 +53,11 @@ class Match:
 class Rules:
     rules: dict[str, Rule] = field(default_factory=dict)
 
+    def tcp_ports(self) -> frozenset[int]:
+        """Every TCP port a rule names: what a scan must not miss."""
+        return frozenset(n for rule in self.rules.values() for n, proto in rule.ports
+                         if proto == "tcp")
+
     def identify(self, port: dict, vendor: str = "", image: str = "") -> Match:
         """The best rule for one open port (a dict from ``enrich.scan.parse``)."""
         number, proto = int(port.get("port", 0)), port.get("proto") or "tcp"

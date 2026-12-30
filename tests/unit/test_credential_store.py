@@ -50,7 +50,7 @@ def test_an_empty_secret_keeps_the_one_there_is(tmp_path):
     store.save(loaded, False, "office", "2c", "192.0.2.0/24", {})
     assert values(loaded)["office"].community.reveal() == COMMUNITY
     store.save(loaded, False, "office", "2c", "", {"community": NEW})
-    store.save(loaded, False, "office", "2c", "10.0.0.0/8", {"community": ""})
+    store.save(loaded, False, "office", "2c", "192.0.2.0/25", {"community": ""})
     assert values(loaded)["office"].community.reveal() == NEW
 
 
@@ -85,6 +85,38 @@ def test_a_refused_form_changes_nothing(tmp_path, key, new, name, version, scope
     assert caught.value.key == key
     assert not (loaded.paths.state_dir / store.STORE_NAME).exists()
     assert not (loaded.paths.state_dir / store.SECRETS_DIR).exists()
+
+
+def test_a_secret_goes_no_further_without_being_typed_again(tmp_path):
+    import ipaddress
+
+    loaded = managed(tmp_path).loaded
+    loaded.cfg.credentials[0].scope = [ipaddress.ip_network("192.0.2.0/25")]
+    store.save(loaded, False, "office", "2c", "192.0.2.0/26", {})
+    for wide in ("10.0.0.0/8", ""):
+        with pytest.raises(store.CredentialError, match="wider"):
+            store.save(loaded, False, "office", "2c", wide, {})
+    # a file edited by hand does not get around it either
+    path = loaded.paths.state_dir / store.STORE_NAME
+    path.write_text(path.read_text().replace("192.0.2.0/26", "10.0.0.0/8"))
+    store.apply(loaded)
+    assert [str(n) for n in values(loaded)["office"].cfg.scope] == ["192.0.2.0/25"]
+    store.save(loaded, False, "office", "2c", "10.0.0.0/8", {"community": NEW})
+    assert [str(n) for n in values(loaded)["office"].cfg.scope] == ["10.0.0.0/8"]
+
+
+def test_no_range_means_every_allowed_one_neighbours_included(tmp_path):
+    import ipaddress
+
+    from snowth_my_net.snmp.credentials import candidates_for
+
+    loaded = managed(tmp_path).loaded
+    store.save(loaded, True, "added", "2c", "", {"community": NEW})
+    store.save(loaded, False, "added", "2c", "", {})             # saved again as it is
+    creds = loaded.resolve_credentials()[0]
+    inside, outside = (ipaddress.ip_address(a) for a in ("192.0.2.9", "203.0.113.9"))
+    assert [c.name for c in candidates_for(inside, creds, scoped_only=True)] == ["added"]
+    assert candidates_for(outside, creds, scoped_only=True) == []
 
 
 def test_a_broken_entry_does_not_stop_the_others(tmp_path):

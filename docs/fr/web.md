@@ -196,8 +196,9 @@ vide garde le secret en place. Le changement s'applique dès la collecte suivant
 redémarrage. Le fichier de configuration n'est pas touché : ce qui est réglé ici est gardé dans
 le dossier d'état (`snmp_credentials.json`, et un fichier en mode 600 par secret dans
 `snmp_secrets/`) et l'emporte sur l'identifiant du même nom de la configuration, jusqu'à
-**Revenir à la configuration**. Un identifiant choisi par son nom pour des adresses ne peut pas
-être supprimé. Avec `web.actions: false`, seul le fichier de configuration compte.
+**Revenir à la configuration**. Pour utiliser un identifiant sur plus de plages
+qu'actuellement, il faut retaper son secret. Un identifiant choisi par son nom pour des adresses
+ne peut pas être supprimé. Avec `web.actions: false`, seul le fichier de configuration compte.
 
 `web.actions: false` retire cet onglet comme les boutons plus bas.
 
@@ -259,6 +260,14 @@ de la moitié de celles qui ont répondu, un scan de réseau les marque `suspect
 garde les ports sans les présenter comme ceux de l'hôte, et le dit. Si vous le voyez, scannez
 depuis l'intérieur du segment ou regardez l'équipement intermédiaire. Un scan d'une seule adresse
 ne peut pas faire cette comparaison.
+
+**Le scan de services** (onglet Services) procède autrement, pour ne manquer aucun hôte connu.
+Chaque adresse que l'outil a déjà vue vivante, en SNMP ou dans une table ARP, est essayée sur
+chaque port, qu'elle réponde ou non à un ping : les ports courants, plus tous ceux qu'une
+définition de service nomme. Seuls les ports trouvés ouverts sont ensuite interrogés sur ce
+qu'ils sont. Une adresse qui ne vient que d'une plage doit en plus dire quelque chose : accepter
+une connexion ne suffit pas, un pare-feu le fait pour tout un réseau. La ligne au-dessus du
+tableau compte ce qui a répondu, ce qui est resté muet et ce qui a été laissé de côté.
 
 Un scan de ports peut ressembler à de la reconnaissance pour un IPS : prévenez celui qui
 l'exploite avant de commencer.

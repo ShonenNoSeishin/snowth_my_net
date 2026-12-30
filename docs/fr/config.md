@@ -219,7 +219,7 @@ nombreux ports de chaque hôte, ce qu'un IDS lit comme une reconnaissance. Seul 
 | `services.targets` | `known` | `known` : les adresses que l'outil connaît déjà (équipements interrogés, nœuds vus en ARP) — discret et rapide. `ranges` : chaque adresse de `services.ranges` — trouve des hôtes que rien d'autre n'a vus, plus lent et plus bruyant. |
 | `services.ranges` | `[]` | Pour `targets: ranges` ; vide : `discovery.allowed`. Un /16 au plus par passage. |
 | `services.profile` | `common` | `quick` (100 ports), `common` (1000 ports, versions), `all` (65535 ports, versions). |
-| `services.rate` | `100` | Sondes par seconde pour tout le scan, au plus (`nmap --max-rate`). |
+| `services.rate` | `500` | Connexions ouvertes par seconde pour tout le scan, au plus. |
 | `services.http_probe` | `true` | Lire le titre et l'en-tête Server des pages web trouvées : ils nomment l'application derrière un proxy. |
 | `services.max_duration` | `10800` | Un passage s'arrête là et le suivant reprend où il s'est arrêté. |
 | `services.stale_after` | `1209600` | Un service qu'aucun scan n'a revu depuis est montré comme disparu (14 jours). |

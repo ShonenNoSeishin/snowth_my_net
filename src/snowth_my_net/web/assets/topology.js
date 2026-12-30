@@ -73,13 +73,15 @@
       var mid = {x: (pa.x + pb.x) / 2, y: pa.y - sag};
       return {pa: pa, pb: pb, mid: mid, curved: true, ua: {x: 0, y: -1}, ub: {x: 0, y: -1}};
     }
-    function edge(p, ux2, uy2) {                     // where the line leaves the box
-      var sx = ux2 === 0 ? Infinity : (BOX.w / 2) / Math.abs(ux2);
-      var sy = uy2 === 0 ? Infinity : (BOX.h / 2) / Math.abs(uy2);
+    // Where the line leaves the box: a cable drawn beside the others does not start from the
+    // middle, so the way to each side is counted from where it does.
+    function edge(c, p, ux2, uy2) {
+      var sx = ux2 === 0 ? Infinity : (BOX.w / 2 - (p.x - c.x) * Math.sign(ux2)) / Math.abs(ux2);
+      var sy = uy2 === 0 ? Infinity : (BOX.h / 2 - (p.y - c.y) * Math.sign(uy2)) / Math.abs(uy2);
       var s = Math.min(sx, sy);
       return {x: p.x + ux2 * s, y: p.y + uy2 * s};
     }
-    var from = edge(pa, ux, uy), to = edge(pb, -ux, -uy);
+    var from = edge(a, pa, ux, uy), to = edge(b, pb, -ux, -uy);
     return {pa: from, pb: to, curved: false, ua: {x: ux, y: uy}, ub: {x: -ux, y: -uy}};
   }
 

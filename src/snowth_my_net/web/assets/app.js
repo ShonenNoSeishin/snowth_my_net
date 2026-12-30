@@ -1,8 +1,11 @@
 // Light or dark, remembered in this browser only. Runs before anything else paints.
 (function () {
   var root = document.documentElement;
-  var saved = null;
-  try { saved = localStorage.getItem("snowth_theme"); } catch (error) { saved = null; }
+  // A cookie, not localStorage: the portable edition has another port every time, and only a
+  // cookie is the same for all of them.
+  var found = /(?:^|; )snowth_theme=(dark|light)(?:;|$)/.exec(document.cookie);
+  var saved = found ? found[1] : null;
+  try { saved = saved || localStorage.getItem("snowth_theme"); } catch (error) { /* private */ }
   if (saved === "dark" || saved === "light") { root.dataset.theme = saved; }
   var button = document.getElementById("theme");
   if (!button) { return; }
@@ -11,7 +14,8 @@
       ? root.dataset.theme === "dark"
       : window.matchMedia("(prefers-color-scheme: dark)").matches;
     root.dataset.theme = dark ? "light" : "dark";
-    try { localStorage.setItem("snowth_theme", root.dataset.theme); } catch (error) { /* private */ }
+    document.cookie = "snowth_theme=" + root.dataset.theme +
+      "; path=/; max-age=31536000; samesite=strict";
   });
 })();
 
@@ -25,6 +29,16 @@
   var input = document.getElementById("q");
   var count = document.getElementById("count");
   var total = rows.length;
+
+  // "6e:2e…" is a number in base 16: read as text with numbers, 6e would come before 10.
+  var MAC = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i;
+  function compare(x, y) {
+    if (MAC.test(x) && MAC.test(y)) {
+      x = x.toLowerCase(); y = y.toLowerCase();
+      return x < y ? -1 : x > y ? 1 : 0;
+    }
+    return collator.compare(x, y);
+  }
 
   // A cell holding a form holds its text in an input: filter and sort must look there too.
   function cellText(cell) {
@@ -49,7 +63,7 @@
       rows.sort(function (a, b) {
         var x = cellText(a.cells[index]), y = cellText(b.cells[index]);
         if (x === "" || y === "") { return x === y ? 0 : (x === "" ? 1 : -1); }
-        return (ascending ? 1 : -1) * collator.compare(x, y);
+        return (ascending ? 1 : -1) * compare(x, y);
       });
       rows.forEach(function (row) { body.appendChild(row); });
     });

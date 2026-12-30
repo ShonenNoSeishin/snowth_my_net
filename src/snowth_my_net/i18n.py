@@ -8,6 +8,8 @@ import os
 STRINGS: dict[str, tuple[str, str]] = {
     # application
     "app.subtitle": ("read-only network mapper", "cartographie réseau en lecture seule"),
+    "status.failed": ("no device has answered yet · last try {when}",
+                      "aucun équipement n'a encore répondu · dernier essai {when}"),
     "status.never": ("no collect yet", "aucune collecte pour l'instant"),
     "status.last": ("last collect {when} · {status} · {ok}/{total} reachable",
                     "dernière collecte {when} · {status} · {ok}/{total} joignables"),
@@ -445,10 +447,10 @@ WEB = {
     "web.not_found": ("Nothing here.", "Rien ici."),
     "web.files.bundle": ("Download everything (zip)", "Tout télécharger (zip)"),
     "web.start.title": ("First steps", "Premiers pas"),
-    "web.start.credential": ("Declare an SNMP credential in the configuration (credentials:, "
-                             "its secret in a file of secrets_dir).",
-                             "Déclarer un identifiant SNMP dans la configuration "
-                             "(credentials:, son secret dans un fichier de secrets_dir)."),
+    "web.start.credential": ("Declare an SNMP credential, on the SNMP page or in the "
+                             "configuration.",
+                             "Déclarer un identifiant SNMP, sur la page SNMP ou dans la "
+                             "configuration."),
     "web.start.address": ("Give at least one address to poll: discovery.seeds, or by hand.",
                           "Donner au moins une adresse à interroger : discovery.seeds, ou à "
                           "la main."),
@@ -475,8 +477,8 @@ WEB = {
                       "host), or pin another credential on the SNMP page",
                       "vérifier la communauté et l'ACL SNMP de l'équipement (elle doit "
                       "autoriser cet hôte), ou épingler un autre identifiant sur la page SNMP"),
-    "advice.allowed": ("add its network to discovery.allowed to follow it",
-                       "ajouter son réseau à discovery.allowed pour le suivre"),
+    "advice.allowed": ("add its network to the allowed ranges to follow it",
+                       "ajouter son réseau aux plages autorisées pour le suivre"),
     "advice.no_mgmt": ("add its address by hand on the SNMP page if it should be polled",
                        "ajouter son adresse à la main sur la page SNMP s'il doit être "
                        "interrogé"),
@@ -501,7 +503,7 @@ WEB = {
                         "interrogé"),
     "reason.follow_off": ("discovery.follow_neighbors is off",
                           "discovery.follow_neighbors est désactivé"),
-    "reason.outside": ("outside discovery.allowed", "hors de discovery.allowed"),
+    "reason.outside": ("outside discovery.allowed", "hors des plages autorisées"),
     "reason.excluded": ("excluded", "exclue par discovery.exclude"),
     "reason.disabled": ("disabled by the configuration", "désactivé par la configuration"),
     "reason.run_timeout": ("run_timeout reached before this device could be polled",
@@ -705,12 +707,11 @@ WEB = {
     "svc.view.unclaimed": ("Not identified ({count})", "Non identifiés ({count})"),
     "svc.view.gone": ("Gone ({count})", "Disparus ({count})"),
     "svc.off": (
-        "The service scan is off. Turn on services.enabled (or tick it in the setup form) to "
-        "find the services the hosts run; it scans at night, a little at a time, only inside "
-        "discovery.allowed.",
-        "Le scan de services est désactivé. Activez services.enabled (ou cochez-le dans le "
-        "formulaire d'installation) pour trouver les services des hôtes ; il scanne la nuit, "
-        "un peu à la fois, uniquement dans discovery.allowed."),
+        "The service scan is off. Scan now, or choose when it runs in the scan settings, to find "
+        "the services the hosts run; only the allowed ranges are scanned.",
+        "Le scan de services est désactivé. Lancez-le maintenant, ou choisissez quand il tourne "
+        "dans les réglages du scan, pour trouver les services des hôtes ; seules les plages "
+        "autorisées sont scannées."),
     "svc.none": ("No service here.", "Aucun service ici."),
     "svc.gone": ("not seen lately", "pas vu récemment"),
     "svc.bad_label": ("This service cannot be labelled.", "Ce service ne peut pas être étiqueté."),
@@ -789,8 +790,18 @@ WEB = {
     "svc.when.daily": ("every day at {at}", "chaque jour à {at}"),
     "svc.when.weekly": ("every {day} at {at}", "chaque {day} à {at}"),
     "svc.state.next": ("next: {when}", "prochain : {when}"),
-    "svc.state.last": ("last: {when}, {status}, {scanned} address(es), {named} service(s)",
-                       "dernier : {when}, {status}, {scanned} adresse(s), {named} service(s)"),
+    "svc.state.last": (
+        "last: {when}, {status}, {up} of {scanned} address(es) answered, {named} service(s)",
+        "dernier : {when}, {status}, {up} adresse(s) sur {scanned} ont répondu, "
+        "{named} service(s)"),
+    "svc.left.unclaimed": ("{n} open port(s) not identified",
+                           "{n} port(s) ouvert(s) non identifié(s)"),
+    "svc.left.silent": ("{n} silent", "{n} muette(s)"),
+    "svc.left.suspect": ("{n} set aside (a firewall seems to answer for them)",
+                         "{n} écartée(s) (un pare-feu semble répondre à leur place)"),
+    "svc.left.outside": ("{n} not scanned (outside the allowed ranges)",
+                         "{n} non scannée(s) (hors des plages autorisées)"),
+    "svc.left.remaining": ("{n} left for the next run", "{n} restante(s) pour le prochain passage"),
     "svc.state.running": ("running for {seconds} s…", "en cours depuis {seconds} s…"),
     "svc.run_now": ("Scan now", "Lancer maintenant"),
     "svc.settings": ("Scan settings", "Réglages du scan"),
@@ -813,24 +824,24 @@ WEB = {
     "svc.intensity.thorough": ("thorough", "complet"),
     "svc.intensity.custom": ("as configured", "selon la configuration"),
     "svc.does.discreet": (
-        "The 100 most common ports of the addresses already known, 20 probes a second, no "
-        "version asked.",
-        "Les 100 ports les plus courants des adresses déjà connues, 20 sondes par seconde, sans "
-        "demander les versions."),
+        "The 100 most common ports of the addresses already known and those of the services "
+        "described here, 50 connections a second, no version asked.",
+        "Les 100 ports les plus courants des adresses déjà connues et ceux des services décrits "
+        "ici, 50 connexions par seconde, sans demander les versions."),
     "svc.does.normal": (
-        "The 1000 most common ports of the addresses already known, 100 probes a second, "
+        "The 1000 most common ports of every address already known, 500 connections a second, "
         "versions and web page titles read.",
-        "Les 1000 ports les plus courants des adresses déjà connues, 100 sondes par seconde, "
-        "versions et titres des pages web lus."),
+        "Les 1000 ports les plus courants de chaque adresse déjà connue, 500 connexions par "
+        "seconde, versions et titres des pages web lus."),
     "svc.does.thorough": (
-        "Every address of the allowed ranges, 1000 ports each, 300 probes a second, versions "
+        "Every address of the allowed ranges, 1000 ports each, 1000 a second, versions "
         "and titles: finds hosts nothing else saw.",
-        "Chaque adresse des plages autorisées, 1000 ports chacune, 300 sondes par seconde, "
+        "Chaque adresse des plages autorisées, 1000 ports chacune, 1000 par seconde, "
         "versions et titres : trouve des hôtes que rien d'autre n'a vus."),
     "svc.guess": ("{addresses} address(es) · ≈ {connections} connections · ≈ {duration}",
                   "{addresses} adresse(s) · ≈ {connections} connexions · ≈ {duration}"),
-    "svc.guess_none": ("no address to scan: discovery.allowed holds none of them",
-                       "aucune adresse à scanner : discovery.allowed n'en contient aucune"),
+    "svc.guess_none": ("no address to scan: none is in the allowed ranges",
+                       "aucune adresse à scanner : aucune n'est dans les plages autorisées"),
     "svc.risk.discreet": (
         "Low noise: looks like ordinary traffic to most firewalls; names fewer services.",
         "Peu de bruit : ressemble à du trafic ordinaire pour la plupart des pare-feu ; nomme "
@@ -900,6 +911,8 @@ WEB = {
     "wl.view.vm": ("VMs ({count})", "VM ({count})"),
     "wl.view.lxc": ("LXC ({count})", "LXC ({count})"),
     "wl.view.node": ("Hosts ({count})", "Hôtes ({count})"),
+    "wl.unread": ("Nothing read yet from the integrations.",
+                  "Rien de lu pour l'instant dans les intégrations."),
     "wl.none": (
         "Nothing yet: add an integration (Docker, Podman, Proxmox VE) above, or under "
         "integrations: in the configuration.",
@@ -1313,6 +1326,8 @@ WEB = {
     "cred.err.short": (
         "SNMPv3 keys have at least 8 characters.",
         "Les clés SNMPv3 font au moins 8 caractères."),
+    "cred.err.wider": ("Type the secret again to use it on more ranges than now.",
+                       "Retapez le secret pour l'utiliser sur plus de plages qu'actuellement."),
     "cred.err.missing": (
         "{field}: required.",
         "{field} : obligatoire."),
@@ -1825,10 +1840,10 @@ WEB = {
                             "Une collecte de ces adresses a démarré ; voir Collectes."),
     "web.snmp.collect_now": ("collect them now", "les collecter maintenant"),
     "web.snmp.add_help": ("One address, several separated by commas or spaces, or a network "
-                          "up to a /24. Only what discovery.allowed permits is kept.",
+                          "up to a /24. Only the allowed ranges are kept.",
                           "Une adresse, plusieurs séparées par des virgules ou des espaces, ou "
-                          "un réseau jusqu'à un /24. Seul ce que discovery.allowed permet est "
-                          "gardé."),
+                          "un réseau jusqu'à un /24. Seules les plages autorisées sont "
+                          "gardées."),
     "web.snmp.added": ("{address} will be polled from the next collect on.",
                        "{address} sera interrogée dès la prochaine collecte."),
     "web.snmp.removed": ("{address} is no longer polled.",
@@ -2046,12 +2061,14 @@ WEB = {
     "web.do.title": ("Run now", "Lancer maintenant"),
     "web.do.running": ("{what} running for {seconds} s…", "{what} en cours depuis {seconds} s…"),
     "web.do.busy": ("Something is already running.", "Quelque chose tourne déjà."),
-    "web.do.last": ("Last: {what}, {status}, {seconds} s — {detail}",
-                    "Dernier : {what}, {status}, {seconds} s — {detail}"),
+    "web.do.last": ("Last: {what}, {status}, {seconds} s in all — {detail}",
+                    "Dernier : {what}, {status}, {seconds} s en tout — {detail}"),
     "web.do.ok": ("done", "terminé"),
     "web.do.running_now": ("running", "en cours"),
     "job.collect": ("{reachable}/{devices} devices, {errors} error(s)",
                     "{reachable}/{devices} équipements, {errors} erreur(s)"),
+    "job.collect_none": ("none of the {devices} device(s) answered",
+                         "aucun des {devices} équipement(s) n'a répondu"),
     "job.names": ("{answered}/{nodes} node(s) named by the host",
                   "{answered}/{nodes} nœud(s) nommé(s) par l'hôte"),
     "job.scan_one": ("{ports} open port(s) on {address}",

@@ -11,6 +11,9 @@
 * Some switches (HPE ArubaOS-Switch) give, in their CDP table, the MAC of a neighbour where its
   name belongs. That MAC is compared with the chassis id LLDP states: the same one is the same
   neighbour, under the name LLDP gives.
+* A device may give LLDP its own name and CDP the name of its maker (MikroTik, seen through the
+  same switches). On one local port, the CDP neighbour that has an address of one LLDP
+  neighbour, or the port of the only one there, is that neighbour.
 """
 
 from __future__ import annotations
@@ -94,6 +97,30 @@ def names_of_macs(neighbors: list[NeighborObs]) -> dict[str, str]:
     return {mac: next(iter(names.values())) for mac, names in found.items() if len(names) == 1}
 
 
+def cdp_twins(neighbors: list[NeighborObs]) -> dict[int, NeighborObs]:
+    """``{id(CDP neighbour): the LLDP one it is}``, port by port."""
+    ports: dict[tuple[int, int], dict[str, list[NeighborObs]]] = {}
+    for n in neighbors:
+        if n.ifindex is not None:
+            ports.setdefault((n.device_id, n.ifindex), {}).setdefault(
+                n.protocol.lower(), []).append(n)
+    found = {}
+    for seen in ports.values():
+        named = [n for n in seen.get("lldp", []) if has_name(n)]
+        alone = named[0] if len(named) == len(seen.get("lldp", [])) == 1 else None
+        for n in seen.get("cdp", []):
+            shared = [r for r in named if set(n.mgmt_addresses) & set(r.mgmt_addresses)]
+            if len(shared) == 1:
+                found[id(n)] = shared[0]
+            elif alone is not None and n.port_id and announced_mac(n) in (
+                    "", announced_mac(alone)):                # another MAC: another device
+                labels = {short_port_name(p).casefold()
+                          for p in (alone.port_id, alone.port_desc) if p}
+                if short_port_name(n.port_id).casefold() in labels:
+                    found[id(n)] = alone
+    return found
+
+
 def _first_label(name: str) -> str:
     return name.split(".", 1)[0].strip().casefold()
 
@@ -149,13 +176,19 @@ def resolve_neighbors(neighbors: list[NeighborObs], index: DeviceIndex,
     """``port_name(device_id, ifindex)`` renders a resolved remote port."""
     result = []
     known = names_of_macs(neighbors)
+    twins = cdp_twins(neighbors)
     for n in neighbors:
+        twin = twins.get(id(n))
         remote = index.device_of(n)
+        if remote is None and twin is not None:
+            remote = index.device_of(twin)
         if remote == n.device_id:
             remote = None        # a device seeing itself (loop, shared chassis id): ignore
         remote_ifindex = index.port_of(remote, n) if remote is not None else None
         if remote is not None:
             name = index.devices[remote].name
+        elif twin is not None:
+            name = twin.sys_name.split(".", 1)[0]
         elif not has_name(n) and announced_mac(n) in known:
             name = known[announced_mac(n)]
         else:

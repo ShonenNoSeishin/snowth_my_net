@@ -12,7 +12,7 @@ import pytest
 
 from snowth_my_net.enrich import scan
 from snowth_my_net.i18n import Translator
-from snowth_my_net.services import identify
+from snowth_my_net.services import identify, sweep
 from snowth_my_net.services import run as services_run
 from snowth_my_net.services.identify import DefinitionError
 from snowth_my_net.state.db import open_db
@@ -103,13 +103,93 @@ def test_a_bad_rule_file_is_refused_with_the_reason(tmp_path, text, message):
 # --------------------------------------------------------------------------- nmap
 
 
-def test_the_scan_asks_the_rate_and_the_page_reads():
-    argv, allowed = scan.command(["192.0.2.1", "192.0.2.2"], "common", "nmap", rate=50, http=True)
-    assert argv[argv.index("--max-rate") + 1] == "50"
+def test_only_the_open_ports_are_asked_what_they_are():
+    argv, allowed = scan.identify_command(["192.0.2.1", "192.0.2.2"], [22, 8006], 50, True)
+    assert argv[argv.index("--max-rate") + 1] == "50" and argv[argv.index("-p") + 1] == "22,8006"
     assert argv[argv.index("--script") + 1] == "http-title,http-server-header"
-    assert allowed >= 2 * 1000 * 1.5 / 50
-    argv, _allowed = scan.command(["192.0.2.1"], "quick", "nmap", http=True)
-    assert "--script" not in argv                   # no version scan, no page to read
+    assert "-Pn" in argv and allowed > int(argv[argv.index("--host-timeout") + 1][:-1])
+
+
+def network(open_ports, refusing=()):
+    """A fake ``connect``: what is open, who refuses; everybody else is silent."""
+    import asyncio
+
+    asked = []
+
+    async def connect(address, port):
+        asked.append((address, port))
+        if port in open_ports.get(address, ()):
+            class Writer:
+                class transport:
+                    abort = staticmethod(lambda: None)
+            return None, Writer
+        if address in refusing:
+            raise ConnectionRefusedError
+        await asyncio.sleep(60)
+    return connect, asked
+
+
+def test_a_silent_port_is_tried_twice_and_a_refusal_once(monkeypatch):
+    monkeypatch.setattr(sweep, "TIMEOUT", 0.05)
+    connect, asked = network({"192.0.2.1": {22}}, {"192.0.2.2"})
+    found = sweep.sweep(["192.0.2.1", "192.0.2.2", "192.0.2.3"], [22, 80], 5000, connect)
+    assert found == {"192.0.2.1": ({22}, 0), "192.0.2.2": (set(), 2), "192.0.2.3": (set(), 0)}
+    assert asked.count(("192.0.2.3", 80)) == 2 and asked.count(("192.0.2.2", 80)) == 1
+
+
+def test_the_rate_is_held():
+    import time
+
+    connect, asked = network({}, {"192.0.2.1"})
+    began = time.monotonic()
+    sweep.sweep(["192.0.2.1"], range(1, 101), 400, connect)
+    assert time.monotonic() - began >= 0.23 and len(asked) == 100
+
+
+def looked(monkeypatch, found, spoken=()):
+    monkeypatch.setattr(sweep, "sweep", lambda a, p, r: {x: found.get(x, (set(), 0)) for x in a})
+    monkeypatch.setattr(sweep, "ports_of", lambda profile, more: (80,))
+    monkeypatch.setattr(scan, "identify", lambda addresses, ports, rate, http: [
+        {"address": a, "ports": [port(80, "http") | {
+            "product": "", "version": "", "method": "probed" if a in spoken else "table"}]}
+        for a in addresses])
+
+
+def test_a_known_host_is_kept_and_a_wall_is_not_a_host(monkeypatch):
+    wall = [f"192.0.2.{i}" for i in range(1, 4)]
+    looked(monkeypatch, {a: ({80}, 0) for a in wall}, spoken={"192.0.2.3"})
+    found = sweep.look(wall, "common", 100, True, frozenset(), {"192.0.2.1"})
+    assert [h["status"] for h in found] == ["ok", "suspect", "ok"]
+
+
+def test_twenty_phones_alike_that_answer_are_twenty_phones(monkeypatch):
+    phones = [f"192.0.2.{i}" for i in range(1, 21)]
+    looked(monkeypatch, {a: ({80}, 0) for a in phones}, spoken=set(phones))
+    found = sweep.look(phones, "common", 100, True, frozenset(), set(phones))
+    assert {h["status"] for h in found} == {"ok"}
+
+
+def test_every_port_a_rule_names_is_scanned(monkeypatch):
+    monkeypatch.setattr(scan, "top_ports", lambda count: [80])
+    ports = sweep.ports_of("common", identify.load().tcp_ports() | {54321})
+    assert {80, 8006, 3389, 54321} <= set(ports)
+    sweep.ports_of.cache_clear()
+
+
+def test_a_host_nmap_gave_up_on_is_not_a_host_without_ports(tmp_path):
+    host = scan.parse("""<nmaprun><host timedout="true"><status state="up"/>
+<address addr="192.0.2.9" addrtype="ipv4"/></host></nmaprun>""")[0]
+    assert host["status"] == "down" and "did not finish" in host["detail"]
+    loaded = loaded_with(tmp_path, enabled=True)
+    outcome = services_run.run(loaded, ["192.0.2.9", "192.0.2.10", "198.51.100.1"], {},
+                               lambda r, m: None, scanner=lambda *a, **k: [
+                                   host, {"address": "192.0.2.10", "status": "down", "ports": []}])
+    assert (outcome.silent, outcome.outside, outcome.up) == (2, 1, 0)
+
+
+def test_a_batch_ends_in_a_reasonable_time():
+    assert services_run.batch_size("common", 500) == 32
+    assert services_run.batch_size("all", 100) == 1
 
 
 def test_the_report_keeps_how_nmap_knows_and_what_the_page_says():
@@ -138,7 +218,7 @@ def loaded_with(tmp_path, **services):
 
 
 def fake_scanner(seen):
-    def scanner(batch, profile, rate=None, http=False):
+    def scanner(batch, profile, **_):
         seen.append(list(batch))
         return [{"address": a, "status": "ok", "ports": [port(22, "ssh")], "profile": profile}
                 for a in batch]
@@ -184,7 +264,7 @@ def test_a_device_answering_for_everyone_gives_no_service(tmp_path):
     loaded = loaded_with(tmp_path, enabled=True)
     saved = []
 
-    def scanner(batch, profile, rate=None, http=False):
+    def scanner(batch, profile, **_):
         return [{"address": a, "status": "suspect", "ports": [port(80, "http")]} for a in batch]
 
     outcome = services_run.run(loaded, ["192.0.2.1"], {}, lambda r, m: saved.append(m),
@@ -244,7 +324,7 @@ def test_a_scan_by_hand_needs_the_scan_on_or_force(tmp_path, monkeypatch):
                       f"{tmp_path / 'out'}, secrets_dir: {tmp_path}}}\n"
                       "discovery: {seeds: [192.0.2.1], allowed: [192.0.2.0/24]}\n")
     assert main(["--config", str(config), "services", "scan"]) == 2      # off: refused
-    monkeypatch.setattr(scan, "run", lambda batch, profile, rate=None, http=False: [
+    monkeypatch.setattr(sweep, "look", lambda batch, profile, **_: [
         {"address": a, "status": "ok", "ports": [port(22, "ssh")], "profile": profile,
          "seconds": 0.0} for a in batch])
     assert main(["--config", str(config), "services", "scan", "--force"]) == 0
@@ -384,7 +464,7 @@ def test_the_interface_settings_win_over_the_file_until_reset(tmp_path):
     assert s.effective(loaded).every == "off" and s.effective(loaded).source == "configuration"
     chosen = s.save(loaded, "weekly", "03:30", "sat", "discreet")
     assert (chosen.every, chosen.at, chosen.weekday, chosen.profile, chosen.rate) == (
-        "weekly", "03:30", "sat", "quick", 20)
+        "weekly", "03:30", "sat", "quick", 50)
     assert chosen.source == "interface" and s.effective(loaded) == chosen
     applied = s.apply(loaded, chosen).cfg.services
     assert applied.enabled and applied.profile == "quick" and not applied.http_probe
@@ -421,7 +501,7 @@ def test_the_estimate_counts_connections_and_minutes():
 
     normal = s.Settings("daily", "02:00", "sun", "normal", "known", "common", 100, True, "x")
     guess = s.estimate(normal, 60, 254)
-    assert guess.addresses == 60 and guess.connections == 60_000 and guess.minutes == 13
+    assert guess.addresses == 60 and guess.connections == 63_000 and guess.minutes == 14
     thorough = s.Settings("daily", "02:00", "sun", "thorough", "ranges", "common", 300, True, "x")
     assert s.estimate(thorough, 60, 254).addresses == 254
 
@@ -439,7 +519,7 @@ def test_the_scheduler_asks_every_half_hour_and_runs_only_when_due(tmp_path, mon
                       f"{tmp_path / 'out'}, secrets_dir: {tmp_path}}}\n"
                       "discovery: {seeds: [192.0.2.1], allowed: [192.0.2.0/24]}\n")
     called = []
-    monkeypatch.setattr(scan, "run", lambda batch, profile, rate=None, http=False: called.append(
+    monkeypatch.setattr(sweep, "look", lambda batch, profile, **_: called.append(
         batch) or [])
     assert main(["--config", str(config), "services", "scan", "--scheduled"]) == 0
     monkeypatch.setattr(s, "is_due", lambda settings, now, last: True)

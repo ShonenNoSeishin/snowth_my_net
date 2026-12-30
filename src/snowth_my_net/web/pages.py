@@ -300,6 +300,7 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
     pretend to know which, it makes every one visible.
     """
     from snowth_my_net.collect.discovery import unpolled_reason
+    from snowth_my_net.snmp.credentials import NEIGHBOR_ONLY_SCOPED, NO_CREDENTIAL
     from snowth_my_net.web import snmp
 
     view = build_view(loaded, repo, now)
@@ -315,7 +316,9 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
         why = say(row.error, t) or t("unreach.snmp.never")
         if row.failures:
             why += f" · {t('unreach.snmp.failures', count=row.failures)}"
-        tried = t("unreach.snmp.tried", credential=row.credential or t("unreach.snmp.every"))
+        nothing = row.error and row.error in (NEIGHBOR_ONLY_SCOPED, NO_CREDENTIAL)
+        tried = (t("unreach.neighbor.tried") if nothing else
+                 t("unreach.snmp.tried", credential=row.credential or t("unreach.snmp.every")))
         found["snmp"].append([label["snmp"], row.host, row.device_name, "", tried,
                               Cell(why, note=_what_to_do(row.error, t), title=row.error or why,
                                    tone="bad"),
@@ -325,6 +328,7 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
     polled = {row.host for row in targets}
     device_macs = view.ctx.inputs.device_macs
     seen: set[tuple[str, tuple[str, ...]]] = set()
+    placed = {rn.remote_name for rn in view.neighbors if rn.obs.mgmt_addresses}
     for rn in view.neighbors:
         if rn.remote_device_id is not None:
             continue
@@ -334,6 +338,8 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
         if _mac_of(rn.obs.chassis_id) in device_macs:
             continue
         if (rn.remote_name, addresses) in seen or any(a in polled for a in addresses):
+            continue
+        if not addresses and rn.remote_name in placed:   # it gave its address on another port
             continue
         seen.add((rn.remote_name, addresses))
         reason = unpolled_reason(loaded.cfg, rn.obs, manual)
@@ -424,7 +430,10 @@ def summary(loaded: LoadedConfig, repo: Repo, now: int, t) -> str:
     """One line under the title: when the last collect ran and how it went."""
     last = repo.last_successful_collect()
     if last is None:
-        return t("status.never")
+        failed = repo.conn.execute(
+            "SELECT MAX(started_at) FROM runs WHERE command IN ('collect', 'run') "
+            "AND status = 'failed'").fetchone()[0]
+        return t("status.failed", when=local_time(failed)) if failed else t("status.never")
     import json
 
     stats = json.loads(last["stats"] or "{}")

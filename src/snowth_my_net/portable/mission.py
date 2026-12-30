@@ -181,6 +181,9 @@ def accept(files: dict[str, bytes]) -> dict[str, bytes]:
             for key, value in entry.items():
                 if key.endswith("_file") or (key.endswith("_env") and value not in values):
                     raise refuse(f"credentials: {key}"[:60])
+            if not entry.get("scope"):            # a mission made before it was written
+                ranges = [str(n) for n in data["discovery"].get("allowed") or []]
+                entry["scope"] = [n for n in ranges if not n.endswith("/0")]
         data |= _ours()
         data["general"]["language"] = language if language in ("fr", "en") else "fr"
         data["schedule"] = {"collect": str(data["schedule"]["collect"]), "export_push": None}

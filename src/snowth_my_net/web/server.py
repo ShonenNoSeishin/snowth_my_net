@@ -718,7 +718,12 @@ class Site:
             parts.append(t("svc.state.last", when=local_time(last["started_at"]),
                            status=t("web.do." + (last["status"] or "running_now"),
                                     default=last["status"] or ""),
-                           scanned=stats.get("scanned", "?"), named=stats.get("services", "?")))
+                           up=stats.get("up", "?"), scanned=stats.get("scanned", "?"),
+                           named=stats.get("services", "?")))
+            # What was not looked at is said: few services must not read as "nothing there".
+            parts += [t("svc.left." + key, n=stats[key]) for key in
+                      ("unclaimed", "silent", "suspect", "outside", "remaining")
+                      if stats.get(key)]
         current = self.jobs.current
         running = current is not None and current.what == "services"
         if running:

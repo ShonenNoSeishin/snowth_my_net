@@ -39,11 +39,12 @@ class Intensity:
 
 
 INTENSITIES = {
-    "discreet": Intensity("discreet", "known", "quick", 20, False, 100),
-    "normal": Intensity("normal", "known", "common", 100, True, 1000),
-    "thorough": Intensity("thorough", "ranges", "common", 300, True, 1000),
+    "discreet": Intensity("discreet", "known", "quick", 50, False, 180),
+    "normal": Intensity("normal", "known", "common", 500, True, 1050),
+    "thorough": Intensity("thorough", "ranges", "common", 1000, True, 1050),
 }
-PORTS = {"quick": 100, "common": 1000, "all": 65535}
+# The usual ports, and those the definitions name (sweep.ports_of): about this many.
+PORTS = {"quick": 180, "common": 1050, "all": 65535}
 
 
 @dataclass(frozen=True)

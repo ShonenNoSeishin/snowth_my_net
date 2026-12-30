@@ -186,6 +186,8 @@ def phrase(what: str, done: subprocess.CompletedProcess) -> tuple[str, dict] | N
     try:
         if what in ("collect", "discover"):
             stats = payload.get("stats") or {}
+            if stats.get("devices") and stats.get("reachable") == 0:
+                return "job.collect_none", {"devices": stats["devices"]}
             return "job.collect", {"reachable": stats.get("reachable", "?"),
                                    "devices": stats.get("devices", "?"),
                                    "errors": len(payload.get("errors") or [])}

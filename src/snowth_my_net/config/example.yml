@@ -135,8 +135,8 @@ oui:
 #   weekday: sun                   # for weekly
 #   targets: known                 # known: devices + nodes seen in ARP | ranges: every address
 #   ranges: []                     # for targets: ranges; empty = discovery.allowed
-#   profile: common                # quick (100 ports) | common (1000) | all (65535)
-#   rate: 100                      # probes a second, at most
+#   profile: common                # quick (~180 ports) | common (~1050) | all (65535)
+#   rate: 500                      # connections a second, at most
 #   http_probe: true               # page title and Server header name the app behind a proxy
 #   max_duration: 3h               # the next run goes on where this one stopped
 #   stale_after: 14d               # not found since: shown as gone

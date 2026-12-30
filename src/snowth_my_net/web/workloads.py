@@ -57,8 +57,9 @@ def table(loaded: LoadedConfig, repo: Repo, now: int, t, kind: str = "") -> obje
     views = [(t("wl.view.all", count=len(found)), "/workloads", not kind)]
     views += [(t(f"wl.view.{k}", count=counts[k]), f"/workloads?kind={k}", kind == k)
               for k in KINDS if counts[k]]
-    return Table(columns, rows, len(rows), t("wl.none"), help_for(t, "workloads", columns, keys),
-                 keys, views)
+    return Table(columns, rows, len(rows),
+                 t("wl.unread" if store.every(loaded) else "wl.none"),
+                 help_for(t, "workloads", columns, keys), keys, views)
 
 
 def panel(loaded: LoadedConfig, t, admin: bool, busy: bool, message: str = "",
@@ -81,7 +82,8 @@ def panel(loaded: LoadedConfig, t, admin: bool, busy: bool, message: str = "",
     lines = []
     for i in found:
         state = last.get(i.name) or {}
-        said = (t("wl.int.failed", error=state["error"]) if state.get("error") else
+        said = (t("wl.int.failed", error=state["error"].replace(
+            "timed out", t("reason.word.timeout"))) if state.get("error") else
                 t("wl.int.read", when=local_time(state["at"]), count=state.get("workloads", 0))
                 if state.get("at") else t("wl.int.never"))
         badges = [t("wl.int.on") if i.enabled else t("wl.int.off"),

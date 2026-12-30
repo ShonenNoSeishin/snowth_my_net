@@ -102,8 +102,11 @@ class Plan:
                 if cred.priv_protocol:
                     entry["priv_protocol"] = cred.priv_protocol
                     entry["priv_key_file"] = f"{base}_priv"
-            if cred.scope:
-                entry["scope"] = list(cred.scope)
+            # "Empty: every allowed range" is what the form says, so it is what is written: a
+            # credential with no scope is never sent to an address a neighbour announced.
+            scope = list(cred.scope) or [n for n in self.allowed if not n.endswith("/0")]
+            if scope:
+                entry["scope"] = scope
             assert set(files) <= {v for k, v in entry.items() if k.endswith("_file")}
             credentials.append(entry)
         hours = ",".join(str(h) for h in self.export_hours)

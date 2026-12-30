@@ -190,8 +190,8 @@ v3 user with its keys, and the ranges it is for. A field left empty keeps the se
 The change applies from the next collect, without a restart. The configuration file is not
 touched: what is set here is kept in the state directory (`snmp_credentials.json`, and one file
 of mode 600 per secret in `snmp_secrets/`) and wins over the credential of the same name in the
-configuration, until **Back to the configuration**. A credential that addresses are tied to by
-name cannot be removed. With `web.actions: false`, only the configuration file counts.
+configuration, until **Back to the configuration**. Using a credential on more ranges than now takes typing its secret again. A credential that
+addresses are tied to by name cannot be removed. With `web.actions: false`, only the configuration file counts.
 
 `web.actions: false` removes this tab as well as the buttons below.
 
@@ -249,6 +249,13 @@ of open ports comes back from at least 5 addresses and from half of those that a
 network scan marks them `suspect` instead of `ok`, keeps the ports without presenting them as
 the host's own, and says so. If you see it, scan from inside the segment or look at the device
 in between. A single-address scan cannot make that comparison.
+
+**The service scan** (Services tab) works differently, so that no known host is missed. Every
+address the tool already saw alive over SNMP or in an ARP table is tried on every port, whether
+or not it answers a ping: the usual ports, plus every port a service definition names. Only the
+ports found open are then asked what they are. An address that comes only from a range must also
+say something: accepting a connection is not enough, a firewall does that for a whole network.
+The line above the table counts what answered, what stayed silent and what was left out.
 
 A port scan can look like reconnaissance to an IPS: tell whoever runs it before you start.
 
