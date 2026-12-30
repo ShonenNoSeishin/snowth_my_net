@@ -31,11 +31,10 @@ tool() {
 }
 
 answers() {
-    tries=0
+    limit=$(($(date +%s) + 150))
     until docker compose exec -T nginx wget -q -T 5 -O /dev/null --no-check-certificate \
             https://127.0.0.1/healthz 2>/dev/null; do
-        tries=$((tries + 1))
-        [ "$tries" -lt 45 ] || return 1
+        [ "$(date +%s)" -lt "$limit" ] || return 1
         sleep 2
     done
 }

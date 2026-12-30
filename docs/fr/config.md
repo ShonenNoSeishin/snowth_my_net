@@ -210,6 +210,10 @@ nombreux ports de chaque hôte, ce qu'un IDS lit comme une reconnaissance. Seul 
 `discovery` peut interroger est scanné, à débit plafonné, la nuit (`services.every`, `services.at`), un peu
 à la fois. Un admin peut changer quand il tourne et à quelle intensité depuis la page Services ; ce choix est gardé dans le répertoire d'état et l'emporte sur ce fichier jusqu'à *revenir au fichier de configuration*.
 
+Quatre services UDP sont aussi interrogés, chacun dans son protocole : DNS, NTP, SNMP (la
+découverte SNMPv3, qui ne demande aucun secret) et SIP. La première page d'un port ouvert que nmap
+n'a pas su nommer est lue, sauf sur les ports bruts des imprimantes, qui imprimeraient la question.
+
 | Clé | Défaut | Description |
 |---|---|---|
 | `services.enabled` | `false` | Planifie le scan, remplit la page Services, ajoute `services.csv` aux exports. |

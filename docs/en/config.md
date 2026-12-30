@@ -205,6 +205,10 @@ Off by default: it opens connections to many ports of every host, which an IDS r
 reconnaissance. Only what `discovery` may query is scanned, at a capped rate, at night
 (`services.every`, `services.at`), a little at a time. An admin can change when it runs and how hard it knocks on the Services page; that choice is kept in the state directory and wins over this file until *back to the configuration file*.
 
+Four UDP services are asked too, each in its own protocol: DNS, NTP, SNMP (the SNMPv3 discovery,
+which needs no secret) and SIP. The first page of an open port nmap could not name is read, except
+on the raw ports of printers, which would print the question.
+
 | Key | Default | Description |
 |---|---|---|
 | `services.enabled` | `false` | Schedule the scan, show the Services page with data, add `services.csv` to the exports. |
