@@ -28,7 +28,11 @@ from snowth_my_net.export.atomic import fresh_temp, replace
 log = logging.getLogger(__name__)
 
 SCHEME = "scrypt"
-COST, BLOCK, PARALLEL = 2 ** 14, 8, 1      # ~100 ms and 16 MB per attempt on a small server
+# OWASP's 32 MB setting, as strong as 2**17/8/1 with a quarter of its memory: a small server
+# (or its container) must survive a burst of attempts, and only two are computed at a time.
+COST, BLOCK, PARALLEL = 2 ** 15, 8, 3
+MAX_MEMORY = 256 * 1024 * 1024               # a stored hash asking for more is refused
+_AT_ONCE = threading.BoundedSemaphore(2)
 SALT_BYTES, TOKEN_BYTES = 16, 32
 COOKIE = "snowth_session"
 SESSIONS_NAME = "web_sessions.json"
@@ -41,7 +45,9 @@ MAX_SESSIONS_PER_USER = 20       # open sessions kept per account; the oldest go
 def hash_password(password: str) -> str:
     """``scrypt$cost$block$parallel$salt$hash``, one line, safe to keep in a file."""
     salt = secrets.token_bytes(SALT_BYTES)
-    digest = hashlib.scrypt(password.encode(), salt=salt, n=COST, r=BLOCK, p=PARALLEL)
+    with _AT_ONCE:
+        digest = hashlib.scrypt(password.encode(), salt=salt, n=COST, r=BLOCK, p=PARALLEL,
+                                maxmem=MAX_MEMORY)
     return "$".join([SCHEME, str(COST), str(BLOCK), str(PARALLEL),
                      base64.b64encode(salt).decode(), base64.b64encode(digest).decode()])
 
@@ -70,11 +76,18 @@ def verify_password(password: str, stored: str) -> bool:
         return False
     cost, block, parallel, salt, expected = parsed
     try:
-        computed = hashlib.scrypt(password.encode(), salt=salt, n=cost, r=block, p=parallel,
-                                  dklen=len(expected))
+        with _AT_ONCE:
+            computed = hashlib.scrypt(password.encode(), salt=salt, n=cost, r=block, p=parallel,
+                                      dklen=len(expected), maxmem=MAX_MEMORY)
     except (ValueError, MemoryError):
         return False
     return hmac.compare_digest(computed, expected)
+
+
+def same_cost(stored: str) -> bool:
+    """False for a hash made with other settings than today's: worth making again."""
+    parsed = parse_hash(stored)
+    return parsed is not None and parsed[:3] == (COST, BLOCK, PARALLEL)
 
 
 def _locked(method):

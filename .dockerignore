@@ -17,3 +17,5 @@ backup-*
 .portable
 missions
 exports
+.update
+updates

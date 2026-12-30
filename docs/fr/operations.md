@@ -88,6 +88,24 @@ docker compose exec snowth snowth_my_net check
 
 ## Mettre à jour
 
+### Depuis une version publiée
+
+```bash
+./update.sh --check                # la version disponible
+./update.sh                        # la télécharger, la vérifier, l'installer
+./update.sh --from DOSSIER         # pareil, depuis les fichiers d'une version copiés là (sans Internet)
+./update.sh --rollback             # revenir à la version d'avant
+```
+
+Une version est refusée si elle n'est pas signée avec la clé que connaît la version installée, ou
+si elle n'est pas plus récente. La nouvelle est construite pendant que l'actuelle tourne ; la base
+est copiée ; puis les conteneurs sont remplacés. Si la nouvelle version n'ouvre pas les données ou
+ne répond pas, la précédente revient d'elle-même, avec les données telles qu'elles étaient. La
+configuration, les secrets et les exports ne sont jamais touchés. L'interface web ne peut pas
+lancer de mise à jour : il faudrait lui donner le contrôle de Docker.
+
+### Depuis git
+
 ```bash
 cd ~/snowth_my_net
 git pull

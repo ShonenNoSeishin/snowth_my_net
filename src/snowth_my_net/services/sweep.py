@@ -18,6 +18,7 @@ import socket
 from collections.abc import Callable, Iterable
 
 from snowth_my_net.enrich import scan
+from snowth_my_net.services import udp, webpage
 
 TIMEOUT = 0.8                      # seconds a port has to accept
 TRIES = 2                          # a silent port is tried again once: a packet gets lost
@@ -104,21 +105,26 @@ def look(addresses: list[str], profile: str, rate: int, http: bool, ports: froze
          known: set[str]) -> list[dict]:
     """One result per address, as ``scan.run`` gives them."""
     found = sweep(addresses, ports_of(profile, ports), rate)
+    said = udp.sweep(addresses, rate)
     details: dict[str, dict[int, dict]] = {}
     some = [a for a in addresses if found[a][0]]
     if some and profile != "quick":
         union = sorted(set().union(*(found[a][0] for a in some)))
         for host in scan.identify(some, union, rate, http):
             details[host["address"]] = {p["port"]: p for p in host["ports"]}
+        if http:
+            webpage.complete([(address, p) for address, read in details.items()
+                              for number, p in read.items() if number in found[address][0]
+                              and p.get("method") != "probed"], rate)
     results = []
     for address in addresses:
         opened, refused = found[address]
         read = details.get(address, {})
         entries = [read.get(p) or {"port": p, "proto": "tcp", "state": "open",
                                    "service": _usual_name(p), "product": "", "version": "",
-                                   "method": "table"} for p in sorted(opened)]
+                                   "method": "table"} for p in sorted(opened)] + said[address]
         result = {"address": address, "profile": profile, "seconds": 0.0, "ports": entries,
-                  "status": "ok" if opened or refused else "down",
+                  "status": "ok" if entries or refused else "down",
                   "detail": "" if entries else "no port open" if refused else "no answer"}
         if entries and profile != "quick" and address not in known and not any(
                 map(spoke, entries)):

@@ -23,10 +23,18 @@ PASSWORD = "un-mot-de-passe-qui-va-bien"
 def test_hash_is_salted_and_verifies_in_both_directions():
     first, second = auth.hash_password(PASSWORD), auth.hash_password(PASSWORD)
     assert first != second                                   # salted
-    assert first.startswith("scrypt$16384$8$1$")
+    assert first.startswith(f"scrypt${auth.COST}$8${auth.PARALLEL}$")
     assert auth.verify_password(PASSWORD, first)
     assert not auth.verify_password(PASSWORD + " ", first)
     assert not auth.verify_password("", first)
+
+
+def test_the_real_cost_is_the_recommended_one():
+    """Read in the source: the tests run with a cheaper one."""
+    from pathlib import Path
+
+    text = Path(auth.__file__).read_text()
+    assert "COST, BLOCK, PARALLEL = 2 ** 15, 8, 3" in text
 
 
 @pytest.mark.parametrize("broken", [
@@ -702,3 +710,27 @@ def test_a_lan_reader_in_the_docker_range_is_not_the_proxy(tmp_path):
     # the nearest entry, written by the proxy, never what the reader put on its left
     assert site.caller("172.18.0.5", "172.30.0.1, 172.20.1.9") == "172.20.1.9"
     assert site.caller("172.18.0.5", "8.8.8.1, 172.20.1.9") == "172.20.1.9"
+
+
+def test_a_weaker_hash_is_made_again_at_the_next_sign_in(tmp_path, monkeypatch):
+    """Accounts made before the cost was raised, without their owner doing anything."""
+    from snowth_my_net.config.schema import WebUserCfg
+
+    build_state(tmp_path).conn.close()
+    loaded = make_loaded(tmp_path)
+    loaded.cfg.web.auth.users = [WebUserCfg("alice")]
+    site = Site(loaded, FixedClock())
+    site.store.set("alice", auth.hash_password(PASSWORD), must_change=False)
+    old = site.account_of("alice").hash
+    monkeypatch.setattr(auth, "COST", 2 ** 13)
+    checked = []
+    real = auth.verify_password
+    monkeypatch.setattr("snowth_my_net.web.server.verify_password",
+                        lambda p, h: checked.append(h) or real(p, h))
+    form = {"user": ["alice"], "password": ["another-long-password"]}
+    assert site.sign_in(form, "192.0.2.1")[0] == 401
+    assert len(checked) == 2 and site.account_of("alice").hash == old     # as slow as a stranger
+    status, _where, _body, token = site.sign_in(form | {"password": [PASSWORD]}, "192.0.2.1")
+    new = site.account_of("alice").hash
+    assert status == 303 and new != old and auth.same_cost(new) and real(PASSWORD, new)
+    assert site.sessions.user_of(token) == "alice"

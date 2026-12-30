@@ -37,6 +37,7 @@ quand la commande a été interrompue. Une commande qui écrit attend le verrou 
 | Commande | Ce qu'elle fait | Options |
 |---|---|---|
 | `setup` | le formulaire d'installation, servi une seule fois en local : écrit la configuration, un fichier par secret, `.env` et le compte admin (`install.sh` le lance pour vous) | `--dir`, `--mode`, `--listen`, `--port`, `--public-port`, `--hostnames`, `--timezone`, `--uid`, `--gid`, `--language`, `--open` |
+| `update` | vérifier, préparer ou annuler une version signée ; `update.sh` et l'édition portable la lancent pour vous | `--check` (par défaut), `--prepare`, `--swap`, `--rollback`, `--state`, `--from`, `--dir`, `--edition` |
 | `init` | écrit un exemple de configuration commenté | `--output`, `--force` |
 | `check` | diagnostique la configuration, les identifiants et la prise en charge des MIB de chaque équipement ; elle les interroge | `--quick` (une requête par MIB), `--save` (retenir les identifiants qui marchent), des adresses |
 | `version` | affiche la version | |

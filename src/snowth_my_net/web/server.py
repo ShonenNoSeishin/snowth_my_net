@@ -85,6 +85,7 @@ from snowth_my_net.web.auth import (
     hash_password,
     parse_cookie,
     parse_hash,
+    same_cost,
     verify_password,
 )
 from snowth_my_net.web.jobs import ACTIONS, Runner
@@ -97,7 +98,7 @@ LANG_COOKIE = "snowth_lang"
 log = get_logger("web")
 ASSETS = {"style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8",
           "topology.js": "text/javascript; charset=utf-8",
-          "mapviews.js": "text/javascript; charset=utf-8"}
+          "mapviews.js": "text/javascript; charset=utf-8", "icon.svg": "image/svg+xml"}
 
 
 def _asset_bytes() -> dict[str, bytes]:
@@ -367,17 +368,26 @@ class Site:
         if not verify_password(password, account.hash if account else DUMMY_HASH) or (
                 account is None):
             reason = "no such account" if account is None else "wrong password"
+            if account is not None and not same_cost(account.hash):
+                # A hash of an earlier version is quicker to check: the time of the answer
+                # would tell which accounts exist.
+                verify_password(password, DUMMY_HASH)
             log.warning("failed login for %r from %s: %s", user[:40], address, reason)
             return (HTTPStatus.UNAUTHORIZED, "text/html; charset=utf-8",
                     self.login_page(t("web.bad_login"), target, t, user), None)
         self.logins.succeeded(address)
         log.info("%s signed in from %s", user, address)
         where = "/password" if account.must_change else target
+        proved = account.hash
+        if not (same_cost(proved) or account.must_change or account.from_file):
+            stronger = hash_password(password)
+            if self.store.replace(user, proved, stronger):
+                proved = stronger
         # Bound to the hash that was just verified, not to whatever the store holds by now: a
         # password changed in between must not turn a sign-in made with the old one into a
         # session of the new one.
         return (HTTPStatus.SEE_OTHER, where, b"",
-                self.sessions.open(user, Sessions.bind(account.hash)))
+                self.sessions.open(user, Sessions.bind(proved)))
 
     # ----------------------------------------------------------------- password
 
@@ -495,6 +505,7 @@ class Site:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {f'<meta http-equiv="refresh" content="{refresh}">' if refresh else ""}
 <title>{esc(title)} — snowth_my_net</title>
+<link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/style.css?v={ASSET_VERSION}">
 </head>
 <body>
@@ -599,7 +610,9 @@ class Site:
                     + (f'<p class="note">{esc(table.note)}</p>' if table.note else ""))
         stacked = {"/unreachable": ' class="stack"',
                    "/workloads": ' class="dense"'}.get(active, "")
-        table_html = (f'<div class="wrap"><table id="rows"{stacked}><thead><tr>{head}</tr></thead>'
+        none = (f'<p class="empty" id="none" hidden role="status">{esc(t("web.search.none"))}</p>')
+        table_html = (f'{none}<div class="wrap"><table id="rows"{stacked}>'
+                      f'<thead><tr>{head}</tr></thead>'
                       f'<tbody>{"".join(body)}</tbody></table></div>')
         return self.shell(active, title, before + warning + panel + controls + table_html,
                           subtitle, t=t, refresh=refresh)
@@ -1748,11 +1761,13 @@ class Site:
                 esc(name), " selected" if name.casefold() == root.casefold() else "")
             for _id, name in top.devices)
         extra = "" if not endpoints else '<input type="hidden" name="endpoints" value="1">'
+        shown = t("web.topology.endpoints") + (
+            f" (+{top.hidden_endpoints})" if top.hidden_endpoints else "")
         toggle = (
             f'<a class="view{" on" if endpoints else ""}" '
             f'href="/topology?{"" if endpoints else "endpoints=1&amp;"}'
             f'{"root=" + quote(root, safe="") if root else ""}">'
-            f'{esc(t("web.topology.endpoints", count=top.hidden_endpoints))}</a>'
+            f'{esc(shown)}</a>'
             if top.hidden_endpoints or endpoints else "")
         counted = t("web.topology.count", links=top.links, devices=sum(
             1 for n in top.data["nodes"] if n["kind"] == "device"))

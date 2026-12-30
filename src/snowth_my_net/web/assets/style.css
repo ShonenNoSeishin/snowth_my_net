@@ -94,7 +94,8 @@ details.hint dd { margin: 0; }
 .lang:hover { color: var(--text); }
 .lang.on { color: var(--text); text-decoration: underline; }
 button.icon {
-  all: unset; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1;
+  all: unset; cursor: pointer; color: var(--muted); font-size: 17px; line-height: 1;
+  box-sizing: border-box; min-width: 28px; min-height: 28px; text-align: center; padding: 5px 0;
 }
 button.icon:hover { color: var(--accent); }
 button.icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

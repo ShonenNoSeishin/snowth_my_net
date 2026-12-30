@@ -12,7 +12,7 @@ import pytest
 
 from snowth_my_net.enrich import scan
 from snowth_my_net.i18n import Translator
-from snowth_my_net.services import identify, sweep
+from snowth_my_net.services import identify, sweep, webpage
 from snowth_my_net.services import run as services_run
 from snowth_my_net.services.identify import DefinitionError
 from snowth_my_net.state.db import open_db
@@ -147,6 +147,7 @@ def test_the_rate_is_held():
 
 
 def looked(monkeypatch, found, spoken=()):
+    monkeypatch.setattr(sweep.udp, "sweep", lambda a, r: {x: [] for x in a})
     monkeypatch.setattr(sweep, "sweep", lambda a, p, r: {x: found.get(x, (set(), 0)) for x in a})
     monkeypatch.setattr(sweep, "ports_of", lambda profile, more: (80,))
     monkeypatch.setattr(scan, "identify", lambda addresses, ports, rate, http: [
@@ -610,3 +611,141 @@ def test_with_web_actions_off_the_scan_is_neither_started_nor_set(site_with_role
         assert "/services-run" not in response.read().decode()
     assert site.jobs.started == []
     assert s.effective(site.loaded).source == "configuration"      # the saved choice is ignored
+
+
+def answering(reply):
+    """A UDP server on the loopback that says ``reply(question)``; its port."""
+    import socketserver
+    import threading
+
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self):
+            data, sock = self.request
+            said = reply(data)
+            if said is not None:
+                sock.sendto(said, self.client_address)
+
+    server = socketserver.UDPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+GOOD = {
+    53: lambda q: q[:2] + b"\x81\x80" + q[4:],
+    123: lambda q: b"\x24" + bytes(23) + q[40:48] + bytes(16),
+    161: lambda q: q,                              # an agent repeats the request's identifier
+    5060: lambda q: b"SIP/2.0 200 OK\r\nCall-ID: " + q.split(b"Call-ID: ")[1].split(b"\r\n")[0],
+}
+
+
+@pytest.mark.parametrize("port", sorted(GOOD))
+def test_a_udp_service_is_there_when_it_answers_its_own_protocol(port, monkeypatch):
+    import asyncio
+
+    from snowth_my_net.services import udp
+
+    monkeypatch.setattr(udp, "TIMEOUT", 0.2)
+    rules = identify.load()
+    for reply, there in ((GOOD[port], True), (lambda q: b"hello", False), (lambda q: None, False),
+                         (lambda q: b"", False)):
+        server = answering(reply)
+        try:
+            entry = asyncio.run(udp.ask("127.0.0.1", port, server.server_address[1]))
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert (entry is not None) is there
+        if there:
+            match = rules.identify(entry)
+            assert match.confidence == "certain" and entry["proto"] == "udp", match
+    gone = server.server_address[1]
+    assert asyncio.run(udp.ask("127.0.0.1", port, gone)) is None
+
+
+def test_no_udp_question_carries_a_secret_and_each_is_small():
+    from snowth_my_net.services import udp
+
+    for _name, question, _good in udp.QUESTIONS.values():
+        text = question(b"abcd", "192.0.2.1")
+        assert len(text) < 300 and b"public" not in text
+
+
+def test_a_host_that_only_answers_in_udp_is_a_host(monkeypatch):
+    looked(monkeypatch, {})
+    entry = {"port": 123, "proto": "udp", "state": "open", "service": "ntp", "product": "",
+             "version": "", "method": "probed"}
+    monkeypatch.setattr(sweep.udp, "sweep", lambda a, r: {x: [entry] * (x == "192.0.2.1")
+                                                          for x in a})
+    found = sweep.look(["192.0.2.1", "192.0.2.2"], "common", 100, True, frozenset(), set())
+    assert [f["status"] for f in found] == ["ok", "down"]
+
+
+@pytest.mark.parametrize("tls", [False, True])
+def test_a_page_nmap_missed_is_read_and_names_the_service(tls, tmp_path):
+    import http.server
+    import ssl
+    import threading
+
+    page = b"<html><title>pve1 - Proxmox\n Virtual &amp; Environment</title>"
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        server_version, sys_version = "pve-api-daemon/3.0", ""
+
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(page)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.handle_error = lambda *a: None
+    if tls:
+        cert, key = certificate(tmp_path)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = {"port": server.server_address[1], "proto": "tcp", "service": "wpl-analytics",
+            "method": "table"}
+    try:
+        webpage.complete([("127.0.0.1", port)], 1000)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert port["http_title"] == "pve1 - Proxmox Virtual & Environment"
+    assert port.get("tunnel") == ("ssl" if tls else None)
+    assert identify.load().identify(port).rule == "proxmox"
+
+
+def certificate(tmp_path):
+    import datetime
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "test")])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(1).not_valid_before(now)
+            .not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
+    (tmp_path / "c").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    (tmp_path / "k").write_bytes(key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption()))
+    return tmp_path / "c", tmp_path / "k"
+
+
+def test_a_port_that_is_no_web_server_stays_as_it_was(monkeypatch):
+    import socket
+
+    monkeypatch.setattr(webpage, "TIMEOUT", 0.2)
+    with socket.socket() as silent:
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()
+        port = {"port": silent.getsockname()[1], "service": "x", "method": "table"}
+        webpage.complete([("127.0.0.1", port)], 1000)
+    assert port["method"] == "table" and "http_title" not in port

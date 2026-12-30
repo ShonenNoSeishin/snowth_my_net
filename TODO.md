@@ -64,6 +64,15 @@ fails without it. "Done" items are in commit `1a07b93`.
 - Open-source preparation: https install, no site-specific names or addresses, project URLs,
   copyright line.
 
+## Done (sixth batch, 2026-12)
+- Portable edition, setup form, Features page, topology views (networks, applications, hosts),
+  service scan with UDP (DNS, NTP, SNMP, SIP) and its own reading of the web pages nmap missed.
+- Signed updates with a way back: `update.sh` (server), the start page (portable),
+  `tools/release.py` (owner). The key is never in the repository nor in the CI.
+- The image is built from `uv.lock`, each file checked by hash. The base images are not pinned by
+  digest: `docker compose build --pull` must bring their security fixes.
+- Web passwords: scrypt 32 MB x 3, older hashes made again at the next sign-in.
+
 ## Known, decided not to change
 - `decode_text`: six bytes that are not UTF-8 are read as a MAC (a device puts one in a name field);
   a six-byte Latin-1 name such as `Hôtel1` is shown as a MAC. The two cannot be told apart.

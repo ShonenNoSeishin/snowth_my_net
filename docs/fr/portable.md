@@ -40,6 +40,25 @@ Le mot de passe n'est gardé nulle part : perdu, la mission est perdue. Le nom d
 celui de son fichier, que peut lire quiconque tient l'ordinateur : préférez un code au nom d'un
 client. Le zip d'un export n'est pas chiffré : c'est ce que vous remettez.
 
+## La mettre à jour
+
+Le bas de la page de départ montre la version. **Chercher une mise à jour** demande la dernière
+version publiée, et seulement quand vous cliquez : rien n'est envoyé, rien n'est vérifié en
+arrière-plan. Sans Internet, copiez les fichiers d'une version (`manifest.json`, `manifest.sig`,
+`snowth-portable.zip`) dans un dossier `updates` à côté de `snowth-portable.cmd` : ils sont
+utilisés à la place.
+
+Une version n'est installée que si elle est signée avec la clé que cette copie connaît, si elle
+est plus récente et si elle contient exactement les fichiers signés. Le programme s'arrête
+ensuite : relancez-le. Le premier démarrage après une mise à jour peut demander le réseau, quand
+les bibliothèques ont changé.
+
+**Revenir à la version …**, sur la même page, remet la version précédente. Si la nouvelle ne
+démarre même pas : `snowth-portable.cmd --rollback` (`./snowth-portable.sh --rollback`). Une mise
+à jour interrompue, par une coupure de courant par exemple, est annulée au démarrage suivant. Les
+missions et les exports ne sont jamais touchés ; mais une mission ouverte avec une version plus
+récente peut ne plus s'ouvrir avec une ancienne.
+
 ## Ce qui est protégé, et ce qui ne l'est pas
 
 | | |

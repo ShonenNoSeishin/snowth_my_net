@@ -85,6 +85,23 @@ docker compose exec snowth snowth_my_net check
 
 ## Updating
 
+### From a release
+
+```bash
+./update.sh --check                # which version there is
+./update.sh                        # fetch it, check it, install it
+./update.sh --from FOLDER          # the same from the files of a release copied there (no Internet)
+./update.sh --rollback             # back to the version before
+```
+
+A release is refused unless it is signed with the key the installed version knows, and is newer.
+The new version is built while the current one runs; the database is copied; then the containers
+are replaced. If the new version does not open the data or does not answer, the previous one
+comes back by itself, with the data as it was. Your configuration, secrets and exports are never
+touched. The web interface cannot start an update: that would give it the control of Docker.
+
+### From git
+
 ```bash
 cd ~/snowth_my_net
 git pull

@@ -251,7 +251,7 @@ def test_a_device_that_is_polled_is_never_listed_as_out_of_reach(tmp_path):
 def test_nodes_are_listed_only_when_a_protocol_is_asked(tmp_path):
     off, _ = unreachable(tmp_path)
     assert not [r for r in texts(off) if r[0] == "Name probe"]
-    assert "names.probe is empty" in off.note
+    assert "switched off" in off.note
     on, _ = unreachable(tmp_path / "x", probe=True)
     rows = [r for r in texts(on) if r[0] == "Name probe"]
     assert rows and all("not asked yet" in r[5] for r in rows)

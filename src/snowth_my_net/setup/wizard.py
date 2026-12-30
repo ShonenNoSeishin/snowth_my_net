@@ -34,6 +34,7 @@ LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
 NEVER_REFILLED = ("admin_password", "admin_password2")
 EVERYWHERE = "0.0.0.0"          # noqa: S104 - what Compose publishes the interface on
 ASSETS = {"style.css": ("snowth_my_net.web.assets", "text/css; charset=utf-8"),
+          "icon.svg": ("snowth_my_net.web.assets", "image/svg+xml"),
           "setup.js": ("snowth_my_net.setup", "text/javascript; charset=utf-8")}
 
 
@@ -84,6 +85,7 @@ class Wizard:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} — snowth_my_net</title>
+<link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -397,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "same-origin")   # no-referrer makes Origin "null"
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
-                         "default-src 'none'; style-src 'self'; script-src 'self'; "
+                         "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; "
                          "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(body)

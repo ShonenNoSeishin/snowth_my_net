@@ -28,3 +28,7 @@ htmlcov/
 /.portable/
 /missions/
 /exports/
+
+# Updates: what was fetched, the version before and the copy of the data
+/.update/
+/updates/

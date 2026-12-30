@@ -37,6 +37,22 @@ The password is kept nowhere: lost, the mission is lost. The name of a mission i
 its file, which anyone holding the computer can read: prefer a code to a client's name. The zip
 of an export is not encrypted: it is what you hand over.
 
+## Update it
+
+The foot of the start page shows the version. **Look for an update** asks for the latest release,
+and only when you press it: nothing is sent, nothing is checked in the background. Without
+Internet, copy the files of a release (`manifest.json`, `manifest.sig`, `snowth-portable.zip`)
+into a folder named `updates` next to `snowth-portable.cmd`: they are used instead.
+
+A release is installed only if it is signed with the key this copy knows, is newer, and holds the
+very files that were signed. Then the program stops: start it again. The first start after an
+update may need the network, when the libraries changed.
+
+**Back to version …**, on the same page, puts the previous version back. If the new one does not
+even start: `snowth-portable.cmd --rollback` (`./snowth-portable.sh --rollback`). An update cut
+short, by a power failure for instance, is undone at the next start. Missions and exports are
+never touched; but a mission opened with a newer version may not open with an older one.
+
 ## What is protected, and what is not
 
 | | |

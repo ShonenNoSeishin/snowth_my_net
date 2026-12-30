@@ -32,7 +32,7 @@ tool() {
 
 answers() {
     tries=0
-    until docker compose exec -T nginx wget -q -O /dev/null --no-check-certificate \
+    until docker compose exec -T nginx wget -q -T 5 -O /dev/null --no-check-certificate \
             https://127.0.0.1/healthz 2>/dev/null; do
         tries=$((tries + 1))
         [ "$tries" -lt 45 ] || return 1
@@ -40,8 +40,9 @@ answers() {
     done
 }
 
-# The installed version reads the data: a database made by a newer one is refused.
-reads_data() { docker compose run --rm --no-deps -T snowth show runs >/dev/null 2>&1; }
+# The database is brought to the format of the installed version; one made by a newer version
+# is refused.
+opens_data() { docker compose run --rm --no-deps -T snowth update --state; }
 
 # The database copied from one folder to the other, by the user the service runs as and in a
 # container that sees those two folders only: data/ is written by the service, and a link left
@@ -50,10 +51,16 @@ copy_data() {
     docker run --rm --network none --user "$OWNER" --cap-drop ALL --read-only \
         --security-opt no-new-privileges:true -v "$PWD/$1:/from:ro" -v "$PWD/$2:/to" \
         --entrypoint /bin/sh "$IMAGE" -c '
-            rm -f /to/state.sqlite /to/state.sqlite-wal /to/state.sqlite-shm
-            for f in state.sqlite state.sqlite-wal state.sqlite-shm; do
-                [ ! -f "/from/$f" ] || [ -L "/from/$f" ] || cp -p "/from/$f" "/to/$f" || exit 1
-            done'
+            set -eu
+            files="state.sqlite state.sqlite-wal state.sqlite-shm"
+            [ -f /from/state.sqlite ]
+            for f in $files; do
+                [ ! -L "/from/$f" ]
+                rm -f "/to/$f.copy"
+                [ ! -e "/from/$f" ] || cp -p "/from/$f" "/to/$f.copy"
+            done                          # everything is there: only now is the old one touched
+            for f in $files; do rm -f "/to/$f"; done
+            for f in $files; do [ ! -e "/to/$f.copy" ] || mv "/to/$f.copy" "/to/$f"; done'
 }
 
 data_back() { [ ! -d .update/data ] || copy_data .update/data data; }
@@ -69,6 +76,7 @@ go_back() {
     tool "${IMAGE%:*}:previous" --rollback
     images_back
     data_back
+    rm -rf .update/previous            # the version just refused is not one to go back to
     docker compose up -d --force-recreate
     answers || die "the previous version does not answer either: docker compose logs"
     die "the update was not installed; the previous version runs, with its data"
@@ -84,6 +92,8 @@ main() {
     [ -f .env ] || die "nothing is installed here: run ./install.sh first"
     OWNER=$(sed -n 's/^SNOWTH_UID=\([0-9]*\)$/\1/p' .env):$(sed -n 's/^SNOWTH_GID=\([0-9]*\)$/\1/p' .env)
     case "$OWNER" in :* | *:) OWNER=10001:10001 ;; esac
+    [ "$(id -u)" -eq 0 ] || [ "$(id -u)" = "${OWNER%:*}" ] ||
+        die "run it as the user who installed snowth (uid ${OWNER%:*}), or as root"
     docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE: run ./install.sh first"
 
     if [ "${1:-}" = --check ]; then
@@ -91,17 +101,35 @@ main() {
         exit
     fi
     if [ "${1:-}" = --rollback ]; then
-        docker image inspect "${IMAGE%:*}:previous" >/dev/null 2>&1 || die "no previous version"
+        [ -d .update/previous ] && docker image inspect "${IMAGE%:*}:previous" >/dev/null 2>&1 ||
+            die "there is no previous version to go back to"
         step "Back to the previous version"
         docker tag "$IMAGE" "${IMAGE%:*}:undone"
+        docker tag "$NGINX" "${NGINX%:*}:undone"
         docker compose stop web snowth nginx
         tool "$IMAGE" --rollback
         images_back
-        if ! reads_data; then
+        if ! opens_data; then
+            if [ ! -d .update/data ]; then
+                docker tag "${IMAGE%:*}:undone" "$IMAGE"
+                docker tag "${NGINX%:*}:undone" "$NGINX"
+                tool "$IMAGE" --rollback
+                docker compose up -d --force-recreate
+                die "the previous version cannot read the data and there is no copy made" \
+                    "before the update: nothing was changed"
+            fi
             say "the data was changed by the newer version: the copy made before it comes back"
+            say "(what was collected since is kept in .update/data-undone)"
+            rm -rf .update/data-undone
+            mkdir -m 700 .update/data-undone
+            [ "$(id -u)" -ne 0 ] || chown "$OWNER" .update/data-undone
+            copy_data data .update/data-undone
             data_back
         fi
         docker compose up -d --force-recreate
+        # The files and the images of the version just left go together, to come back to it.
+        docker tag "${IMAGE%:*}:undone" "${IMAGE%:*}:previous"
+        docker tag "${NGINX%:*}:undone" "${NGINX%:*}:previous"
         answers || die "the interface does not answer: docker compose logs web nginx"
         say "done"
         exit
@@ -118,20 +146,24 @@ main() {
     docker compose build --pull || {
         tool "${IMAGE%:*}:previous" --rollback
         images_back
+        rm -rf .update/previous
         die "the build failed: nothing was changed, the current version still runs"
     }
 
     step "3/4 Copying the data, then starting"
     docker compose stop web snowth
-    rm -rf .update/data
-    mkdir -m 700 .update/data
-    [ "$(id -u)" -ne 0 ] || chown "$OWNER" .update/data
-    copy_data data .update/data || go_back "the data cannot be copied"
+    rm -rf .update/data .update/copying        # .update/data only ever is a complete copy
+    if [ -e data/state.sqlite ]; then
+        mkdir -m 700 .update/copying
+        [ "$(id -u)" -ne 0 ] || chown "$OWNER" .update/copying
+        copy_data data .update/copying || go_back "the data cannot be copied"
+        mv .update/copying .update/data
+    fi
+    opens_data || go_back "it does not open the data"
     docker compose up -d --force-recreate || go_back "it does not start"
 
     step "4/4 Checking that it answers"
     answers || go_back "it does not answer"
-    reads_data || go_back "it does not read the data"
     say "updated. To go back: ./update.sh --rollback"
 }
 

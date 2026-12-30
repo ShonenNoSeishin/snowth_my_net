@@ -1942,10 +1942,13 @@ WEB = {
     "dep.err.unknown": ("This dependency is already gone.", "Cette dépendance n'existe plus."),
     "svc.host_note": ("Only {host}.", "Seulement {host}."),
     "web.topology.auto": ("best connected", "le mieux connecté"),
+    "web.search.none": ("No row holds these words. Clear the search to see them all again.",
+                        "Aucune ligne ne contient ces mots. Effacez la recherche pour tout "
+                        "revoir."),
     "web.topology.root": ("Top of the drawing", "Haut du dessin"),
     "web.topology.search": ("Find a device, port or address…",
                             "Trouver un équipement, un port ou une adresse…"),
-    "web.topology.endpoints": ("With end hosts (+{count})", "Avec les terminaux (+{count})"),
+    "web.topology.endpoints": ("With end hosts", "Avec les terminaux"),
     "web.topology.count": ("{devices} device(s) · {links} link(s)",
                            "{devices} équipement(s) · {links} lien(s)"),
     "web.topology.noscript": ("The drawing needs JavaScript. The same links, as a table:",
@@ -2109,18 +2112,18 @@ WEB = {
                               "cette ligne : le nom a été écarté"),
     "unreach.names.pending": ("not asked yet: run 'names ask'",
                               "pas encore interrogé : lancez « names ask »"),
-    "unreach.names.off": ("names.probe is empty: no node is asked its name",
-                          "names.probe est vide : aucun nœud n'est interrogé sur son nom"),
+    "unreach.names.off": ("asking hosts their name is switched off (Features page)",
+                          "demander leur nom aux hôtes est désactivé (page Fonctionnalités)"),
     "unreach.count": ("{snmp} address(es) that do not answer SNMP · {neighbor} neighbour(s) "
                       "not polled · {names} node(s) that state no name",
                       "{snmp} adresse(s) qui ne répondent pas en SNMP · {neighbor} voisin(s) "
                       "non interrogé(s) · {names} nœud(s) qui n'annoncent aucun nom"),
     "hint.unreachable.kind": (
         "SNMP: a polled address that does not answer. Neighbour: announced by LLDP or CDP and "
-        "not polled. Name probe: a node that stated no name when asked (names.probe).",
+        "not polled. Name probe: a node that stated no name when asked.",
         "SNMP : une adresse interrogée qui ne répond pas. Voisin : annoncé par LLDP ou CDP et "
         "non interrogé. Sondage de nom : un nœud qui n'a annoncé aucun nom quand on le lui a "
-        "demandé (names.probe)."),
+        "demandé."),
     "hint.unreachable.tried": (
         "What was attempted: SNMP with the credential chosen for it, or every one of them; "
         "nothing for a neighbour that was never tried; the protocols asked for a node.",

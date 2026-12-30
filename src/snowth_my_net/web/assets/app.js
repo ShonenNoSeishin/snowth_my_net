@@ -79,6 +79,8 @@
         row.hidden = !visible;
         if (visible) { shown += 1; }
       });
+      var none = document.getElementById("none");
+      if (none) { none.hidden = shown > 0 || !total; }
       count.textContent = shown === total ? count.dataset.all || count.textContent
                                           : shown + " / " + total;
     });

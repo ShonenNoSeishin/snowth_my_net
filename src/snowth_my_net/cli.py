@@ -1342,6 +1342,11 @@ def cmd_update(args: argparse.Namespace) -> int:
     from snowth_my_net import updates
     from snowth_my_net.i18n import Translator, detect_language
 
+    if args.do == "state":
+        loaded = load(args)
+        with Locked(loaded, "update", 60):
+            open_db(loaded.paths.state_file).close()
+        return EXIT_OK
     root, source = Path(args.dir).resolve(), Path(args.source) if args.source else None
     try:
         if args.do == "rollback":
@@ -2189,7 +2194,8 @@ def build_parser() -> argparse.ArgumentParser:
     for name, text in (("check", "say which version there is (the default)"),
                        ("prepare", "fetch it, check its signature, unpack it aside"),
                        ("swap", "put the prepared version in place, keep the previous one"),
-                       ("rollback", "put the previous version back")):
+                       ("rollback", "put the previous version back"),
+                       ("state", "bring the database to the format of this version")):
         action.add_argument(f"--{name}", dest="do", action="store_const", const=name, help=text)
     p.set_defaults(func=cmd_update)
 
