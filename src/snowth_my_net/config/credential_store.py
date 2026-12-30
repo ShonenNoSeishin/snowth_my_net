@@ -10,6 +10,8 @@ change applies from the next collect, without a restart.
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import ipaddress
 import json
 import os
@@ -84,6 +86,21 @@ def ranges_of(loaded) -> list:
     return features.base_of(loaded)["allowed"]
 
 
+def _held(loaded, cred: CredentialCfg) -> CredentialCfg:
+    """A credential the file gives no scope may go wherever the file lets the tool go. Ranges
+    added on the Features page are not the file's: it keeps to the file's own."""
+    limits = [n for n in ranges_of(loaded) if n]
+    added = [n for n in loaded.cfg.discovery.allowed if n and not (limits and within([n], limits))]
+    if cred.scope or not added:
+        return cred
+    named = [d.address for d in loaded.cfg.devices if d.address.num_addresses == 1]
+    for seed in [*loaded.cfg.discovery.seeds, *named]:
+        with contextlib.suppress(ValueError):          # a name has no address to write here
+            limits.append(ipaddress.ip_network(str(seed), strict=False))
+    # Nothing allowed and no address: an address nothing uses, since no scope means anywhere.
+    return dataclasses.replace(cred, scope=limits or [ipaddress.ip_network("0.0.0.0/32")])
+
+
 def _build(state_dir: Path, item: dict, base: CredentialCfg | None,
            allowed: list | None = None) -> CredentialCfg:
     """The credential an entry stands for; CredentialError when a secret of it is nowhere."""
@@ -151,7 +168,7 @@ def apply(loaded) -> None:
         loaded.cfg.credentials = list(base)
         return
     known = {c.name: c for c in base}
-    merged = dict(known)
+    merged = {name: _held(loaded, c) for name, c in known.items()}
     for item in _read(loaded.paths.state_dir):
         try:
             merged[item["name"]] = _build(loaded.paths.state_dir, item, known.get(item["name"]),

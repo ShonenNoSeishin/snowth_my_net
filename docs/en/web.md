@@ -26,7 +26,8 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | SNMP | which addresses are polled, with which credential, and why one does not answer (an account and its password again) |
 | Accounts | who may sign in and with which role; an admin creates, resets and removes accounts here (their password again) |
 | Links | the physical links found through LLDP/CDP, as `links.csv` |
-| Topology | the same links drawn: devices as boxes, links as lines, the best connected device on top |
+| Topology | the same links drawn: devices as boxes, links as lines, the best connected device on top; and three other views: the networks and who is in them, the applications and what calls what, the hosts and their guests. Each one downloads as a draw.io file |
+| Features | every switch in one place, and the ranges the tool may talk to (an admin and their password again) |
 | Services | the services the hosts run, from the last service scans: what each one is, its category, how sure (hover for why), the application you give it in the cell, first and last seen; views for the identified ones, the open ports no rule names, and the ones gone. Above the table, one line says when the scan runs and how the last one went; an admin has *Scan now* and, folded away, when it runs (never, daily, weekly, at what time) and how hard (discreet, normal, thorough), each with its estimated connections and duration and what it may set off |
 | Containers & VMs | the containers, VMs, LXC containers and hosts the integrations list, with their addresses, ports, image and stack; an admin turns each integration on or off, reads it now, and adds one — for an https server, its certificate is shown to be compared and trusted ([integrations.md](integrations.md)) |
 | Unreachable | what cannot be polled over SNMP, which neighbours are not polled, which nodes state no name — each with what was tried, why not, and what to try about it |
@@ -74,6 +75,24 @@ neighbour that is not polled; end hosts (phones, stations) are left out until yo
 that announced no link at all are in a block of their own under the drawing, so that a device
 with LLDP switched off is seen as such. Its URL (`#d3`) keeps the selected device. The drawing
 needs JavaScript; without it the Links table says the same thing.
+
+Three more views draw boxes that hold cards, and are there without JavaScript too:
+
+* **Networks**: a box is a network, as the interfaces of the devices state it, with the addresses
+  in it; under its name, the devices that have a leg in it. A line joins the addresses of one
+  device present in two networks. When no device gave a mask, the box is dashed and a /24 is
+  assumed. The internal bridges of container engines are left out.
+* **Applications**: a box is an application, the one typed on the Services page or else the
+  Compose project of the container; what has none is together in a dashed box. An open port that
+  no rule names is not drawn. **What calls what** is under the drawing: a *path* (each service
+  calls the next) or a *hub* (all the others call the first). A dependency is never guessed: an
+  operator states it, by clicking the services on the drawing in order or by choosing them in the
+  lists. `snowth_my_net services depend` does the same in a terminal.
+* **Hosts and guests**: a box is a server, its cards the containers and virtual machines on it; a
+  dashed card is stopped.
+
+A box shows 60 cards at most, those that are linked or named first, then how many are left.
+**draw.io** downloads the view as a file for diagrams.net, to be moved and completed by hand.
 
 In the terminal, the **Ports** tab of a device sheet is the same table and the **Topology** tab
 is the network as a tree: each device under the one it was reached through, Enter opens it.
@@ -194,6 +213,26 @@ configuration, until **Back to the configuration**. Using a credential on more r
 addresses are tied to by name cannot be removed. With `web.actions: false`, only the configuration file counts.
 
 `web.actions: false` removes this tab as well as the buttons below.
+
+## Features
+
+One page holds every switch: the automatic collect and export, the push, following the
+neighbours, the names (DNS, then NetBIOS, LLMNR and mDNS), the service scan, the port scan of one
+address, and the way to the Docker and Proxmox integrations. Each line says what it does and what
+others on the network may notice of it. A change applies from the next collect, export or scan:
+no restart, and the configuration file is not touched. What was set here says so, and **Back to
+the configuration file** forgets all of it. It is kept in `features.json`, in the state folder.
+
+The page asks for the password again and exists for admins only, with `web.actions` on. With the
+automatic collect off, `snowth_my_net health` answers OK: nothing is late when it was stopped on
+purpose. The scheduled commands carry `--scheduled`, which makes them leave at once when their
+switch is off; typed by hand without it, they always run. Push is the exception: off, nothing
+leaves, whoever asks.
+
+**Allowed ranges** can be changed there too, up to a /8 (IPv6: /32) each. An SNMP secret does not
+follow: it keeps to the ranges it was typed for, or to those of the configuration file, until it
+is typed again on the SNMP page. A session left open can therefore not send a community to an
+address of its choice.
 
 ## Running something
 

@@ -1011,6 +1011,8 @@ WEB = {
     "feat.done.allowed": ("{count} allowed range(s) saved.",
                           "{count} plage(s) autorisée(s) enregistrée(s)."),
     "feat.err.unknown": ("This cannot be switched here.", "Ceci ne se règle pas ici."),
+    "feat.err.ranges": ("Set the allowed ranges first, below.",
+                        "Réglez d'abord les plages autorisées, plus bas."),
     "feat.err.empty": ("Give at least one range.", "Donnez au moins une plage."),
     "feat.err.many": ("{max} ranges at most.", "{max} plages au maximum."),
     "feat.err.network": ("{item} is not a range (example: 192.0.2.0/24).",
@@ -1824,6 +1826,84 @@ WEB = {
                          "{ports} ports, {up} actifs, {neighbors} avec un voisin"),
     "web.no_topology": ("No device yet. Run a collect, then reload this page.",
                         "Aucun équipement pour l'instant. Lancez une collecte puis rechargez."),
+    "map.view.l2": ("Links", "Liens"),
+    "map.view.l3": ("Networks", "Réseaux"),
+    "map.view.apps": ("Applications", "Applications"),
+    "map.view.hosts": ("Hosts and guests", "Hôtes et invités"),
+    "map.drawio_help": ("This drawing, to open and change in draw.io (diagrams.net)",
+                        "Ce dessin, à ouvrir et modifier dans draw.io (diagrams.net)"),
+    "map.search": ("Find a host, service or address…",
+                   "Trouver un hôte, un service ou une adresse…"),
+    "map.more": ("+{count} more", "+{count} autres"),
+    "map.assumed": ("no device told its mask: /24 assumed",
+                    "aucun équipement n'a donné son masque : /24 supposé"),
+    "map.via": ("{who}", "{who}"),
+    "map.no_app": ("No application yet", "Sans application"),
+    "map.no_app_help": ("give one on the Services page", "à donner sur la page Services"),
+    "map.count.l3": ("{networks} network(s) · {hosts} address(es)",
+                     "{networks} réseau(x) · {hosts} adresse(s)"),
+    "map.count.apps": ("{apps} application(s) · {services} service(s)",
+                       "{apps} application(s) · {services} service(s)"),
+    "map.count.hosts": ("{hosts} host(s) · {guests} guest(s)",
+                        "{hosts} hôte(s) · {guests} invité(s)"),
+    "map.help.l3": (
+        "A box is a network, as the interfaces of the devices state it; under its name, who has "
+        "an address in it. A line is one device present in two networks. Click a card for its "
+        "details.",
+        "Une boîte est un réseau, tel que les interfaces des équipements le déclarent ; sous son "
+        "nom, qui y a une adresse. Un trait relie les adresses d'un même équipement présent dans "
+        "deux réseaux. Cliquez une carte pour ses détails."),
+    "map.help.apps": (
+        "A box is an application: the one you typed on the Services page, else the Compose "
+        "project. An arrow goes from the service that calls to the one that answers. Open ports "
+        "no rule recognises are not drawn.",
+        "Une boîte est une application : celle saisie sur la page Services, sinon le projet "
+        "Compose. Une flèche va du service qui appelle vers celui qui répond. Les ports ouverts "
+        "qu'aucune règle ne reconnaît ne sont pas dessinés."),
+    "map.help.hosts": (
+        "A box is a server, a card is a container or a virtual machine on it; a dashed card is "
+        "stopped.",
+        "Une boîte est un serveur, une carte est un conteneur ou une machine virtuelle qui y "
+        "tourne ; une carte en pointillés est arrêtée."),
+    "map.empty.l3": ("No address known yet: run a collect.",
+                     "Aucune adresse connue pour l'instant : lancez une collecte."),
+    "map.empty.apps": ("No service known yet: turn on the service scan on the Services page.",
+                       "Aucun service connu pour l'instant : activez le scan sur la page "
+                       "Services."),
+    "map.empty.hosts": (
+        "No container or virtual machine known: add Docker or Proxmox on the Containers & VMs "
+        "page.",
+        "Aucun conteneur ni machine virtuelle connus : ajoutez Docker ou Proxmox sur la page "
+        "Conteneurs & VMs."),
+    "dep.title": ("What calls what", "Qui appelle qui"),
+    "dep.none": ("No dependency yet: they are never guessed, you state them.",
+                 "Aucune dépendance pour l'instant : elles ne sont jamais devinées, c'est vous qui "
+                 "les déclarez."),
+    "dep.add": ("Add a dependency", "Ajouter une dépendance"),
+    "dep.how": (
+        "Click the services on the drawing, in order, or choose them below.",
+        "Cliquez les services sur le dessin, dans l'ordre, ou choisissez-les ci-dessous."),
+    "dep.kind.path": ("Path", "Chemin"),
+    "dep.kind.hub": ("Hub", "Centre"),
+    "dep.help.path": ("each one calls the next", "chacun appelle le suivant"),
+    "dep.help.hub": ("all the others call the first", "tous les autres appellent le premier"),
+    "dep.member": ("Service {n}", "Service {n}"),
+    "dep.name": ("Name (optional)", "Nom (facultatif)"),
+    "dep.save": ("Add", "Ajouter"),
+    "dep.remove": ("Remove", "Retirer"),
+    "dep.remove_confirm": ("Remove this dependency?", "Retirer cette dépendance ?"),
+    "dep.gone": ("not found by the last scans", "absent des derniers scans"),
+    "dep.err.kind": ("Choose path or hub.", "Choisissez chemin ou centre."),
+    "dep.err.name": ("The name is {max} characters at most.",
+                     "Le nom fait {max} caractères au maximum."),
+    "dep.err.member": ("{item} is not a service (example: 192.0.2.10:443).",
+                       "{item} n'est pas un service (exemple : 192.0.2.10:443)."),
+    "dep.err.few": ("Choose 2 to {max} services.", "Choisissez de 2 à {max} services."),
+    "dep.err.twice": ("The same service is there twice.", "Le même service est présent deux "
+                                                          "fois."),
+    "dep.err.many": ("{max} dependencies at most.", "{max} dépendances au maximum."),
+    "dep.err.unknown": ("This dependency is already gone.", "Cette dépendance n'existe plus."),
+    "svc.host_note": ("Only {host}.", "Seulement {host}."),
     "web.topology.auto": ("best connected", "le mieux connecté"),
     "web.topology.root": ("Top of the drawing", "Haut du dessin"),
     "web.topology.search": ("Find a device, port or address…",

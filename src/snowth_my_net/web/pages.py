@@ -460,13 +460,14 @@ CONFIDENCE_TONES = {"certain": "ok", "high": "ok", "medium": "warn", "low": "dim
 
 
 def services(loaded: LoadedConfig, repo: Repo, now: int, t, view_name: str = "",
-             category: str = "", limit: int = 2000) -> Table:
+             category: str = "", limit: int = 2000, address: str = "") -> Table:
     """Every service found on the hosts: what it is, how sure, and since when."""
     from snowth_my_net.services import report
 
     devices, names = exported_devices(loaded, repo, now)
     view = build_view(loaded, repo, now)
-    found = report.rows(loaded, repo, view, devices, names, now)
+    found = [r for r in report.rows(loaded, repo, view, devices, names, now)
+             if not address or r.address == address]
     counts = {"named": sum(1 for r in found if r.rule and r.current),
               "unclaimed": sum(1 for r in found if not r.rule and r.current),
               "gone": sum(1 for r in found if not r.current)}
@@ -502,14 +503,17 @@ def services(loaded: LoadedConfig, repo: Repo, now: int, t, view_name: str = "",
                (t("col.seen"), "text")]
     keys = ["ip", "host", "port", "service", "category", "confidence", "product", "application",
             "first_seen", "seen"]
-    suffix = f"&category={quote(category)}" if category else ""
+    suffix = (f"&category={quote(category)}" if category else "") + (
+        f"&host={quote(address)}" if address else "")
     views = [(t("svc.view.current", count=counts["named"] + counts["unclaimed"]),
-              "/services" + (f"?category={quote(category)}" if category else ""),
+              "/services" + suffix.replace("&", "?", 1),
               not view_name)]
     views += [(t(f"svc.view.{name}", count=counts[name]), f"/services?view={name}{suffix}",
                view_name == name) for name in SERVICE_VIEWS]
     empty = t("svc.off") if not loaded.cfg.services.enabled and not found else t("svc.none")
     note = t("svc.category_note", category=t(f"svc.cat.{category}", default=category)) \
         if category else ""
+    if address:
+        note = f"{note} {t('svc.host_note', host=address)}".strip()
     return Table(columns, rows[:limit], len(rows), empty,
                  help_for(t, "services", columns, keys), keys, views, note)

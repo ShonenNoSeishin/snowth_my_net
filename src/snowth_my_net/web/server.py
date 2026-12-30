@@ -56,7 +56,16 @@ from snowth_my_net.snmp import audit
 from snowth_my_net.snmp.target import split_host_port
 from snowth_my_net.state.db import StateError, open_db
 from snowth_my_net.state.repo import Repo
-from snowth_my_net.web import doctext, features, nodeimport, pages, portpages, snmp, topology
+from snowth_my_net.web import (
+    doctext,
+    features,
+    mapviews,
+    nodeimport,
+    pages,
+    portpages,
+    snmp,
+    topology,
+)
 from snowth_my_net.web import scan as scanpage
 from snowth_my_net.web.accounts import (
     MIN_LENGTH,
@@ -87,7 +96,8 @@ LANG_COOKIE = "snowth_lang"
 
 log = get_logger("web")
 ASSETS = {"style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8",
-          "topology.js": "text/javascript; charset=utf-8"}
+          "topology.js": "text/javascript; charset=utf-8",
+          "mapviews.js": "text/javascript; charset=utf-8"}
 
 
 def _asset_bytes() -> dict[str, bytes]:
@@ -113,6 +123,7 @@ IMPORT_PATH = "/import"
 IMPORT_POSTS = (IMPORT_PATH, IMPORT_PATH + "/log")
 TEMPLATE_PATH = "/import/template.csv"
 JSON = "application/json; charset=utf-8"
+DRAWIO_TYPE = "application/vnd.jgraph.mxfile"      # not a type a browser would display
 
 
 @dataclass(frozen=True)
@@ -134,7 +145,7 @@ MISSION_PAGE = Page("/mission", "mission.tab")
 APPLICATION_MAX = 64                       # an application label, as typed on the Services page
 LOCKED_PAGES = ("/snmp", "/accounts", "/workloads", "/features")   # the password again first
 FLASH_SECONDS = 300                        # a result not shown by then is dropped
-WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", "/services-run",
+WRITE_POSTS = ("/name", "/action", "/scan", "/service-label", "/dependencies", "/services-run",
                "/services-settings", "/integrations", "/mission",
                *IMPORT_POSTS)                                          # operator and up
 
@@ -682,7 +693,8 @@ class Site:
         category = (query.get("category") or [""])[0][:32]
         with closing(self.state()) as repo:
             table = pages.services(self.loaded, repo, self.clock.now(), t, view_name, category,
-                                   self.loaded.cfg.web.node_limit)
+                                   self.loaded.cfg.web.node_limit,
+                                   (query.get("host") or [""])[0][:45])
             subtitle = pages.summary(self.loaded, repo, self.clock.now(), t)
             panel = self.services_panel(repo, t, message, tone)
         running = self.jobs.current is not None and self.jobs.current.what == "services"
@@ -1635,7 +1647,91 @@ class Site:
         return status, html_type, self.table_page(
             "/ports", title, table, subtitle, t=t, before=before)
 
+    def map_views(self, chosen: str, t) -> str:
+        """What the page can draw, and the same drawing as a draw.io file."""
+        links = "".join(
+            f'<a class="view{" on" if name == chosen else ""}" href="/topology'
+            f'{"?view=" + name if name else ""}">{esc(t("map.view." + (name or "l2")))}</a>'
+            for name in ("", *mapviews.VIEWS))
+        return (f'<div class="bar mapviews"><span class="views">{links}</span>'
+                f'<a class="btn right" href="/topology.drawio?view={chosen or "l2"}" download '
+                f'title="{esc(t("map.drawio_help"))}">draw.io</a></div>')
+
+    def drawio(self, query: dict, t) -> tuple[int, str, bytes]:
+        name = (query.get("view") or [""])[0]
+        now = self.clock.now()
+        with closing(self.state()) as repo:
+            if name in mapviews.VIEWS:
+                data = mapviews.drawio(mapviews.build(self.loaded, repo, now, t, name).drawing,
+                                       t(f"map.view.{name}"))
+            else:
+                data = mapviews.drawio_links(topology.build(self.loaded, repo, now, t).data,
+                                             t("map.view.l2"))
+        return HTTPStatus.OK, DRAWIO_TYPE, data
+
+    def map_page(self, name: str, t, message: str = "", tone: str = "ok",
+                 draft: dict | None = None) -> bytes:
+        """Networks, applications, or hosts and their guests (``mapviews``)."""
+        with closing(self.state()) as repo:
+            view = mapviews.build(self.loaded, repo, self.clock.now(), t, name)
+            subtitle = pages.summary(self.loaded, repo, self.clock.now(), t)
+        notice = (f'<p class="state notice {esc(tone)}" role="status">{esc(message)}</p>'
+                  if message else "")
+        title = t(f"map.view.{name}")
+        if view.drawing.boxes:
+            body = (
+                f'<div class="bar topobar"><input type="search" id="map-q" '
+                f'placeholder="{esc(t("map.search"))}" aria-label="{esc(t("map.search"))}">'
+                f'<span class="count">{esc(view.count)}</span></div>'
+                f'<div class="topo mapview" id="map" tabindex="0">'
+                f'<div class="topo-tools" id="map-tools" data-in="{esc(t("web.topology.zoom_in"))}"'
+                f' data-out="{esc(t("web.topology.zoom_out"))}" '
+                f'data-fit="{esc(t("web.topology.fit"))}"></div>'
+                f'{mapviews.svg(view.drawing, title)}</div>'
+                f'<p class="note">{esc(t("map.help." + name))}</p>')
+        else:
+            body = f'<p class="empty">{esc(t("map.empty." + name))}</p>'
+        if name == "apps":
+            body += mapviews.dependency_panel(view, t, self.writable, draft or {})
+        return self.shell("/topology", f'{t("tab.topology")} — {title}',
+                          self.map_views(name, t) + notice + body, subtitle, t=t,
+                          script="mapviews.js")
+
+    def change_dependency(self, form: dict, user: str, t) -> tuple[int, str, bytes]:
+        """POST /dependencies: a person says which service calls which, or takes it back."""
+        from snowth_my_net.services import dependencies
+
+        html_type = "text/html; charset=utf-8"
+        value = lambda key: (form.get(key) or [""])[0]   # noqa: E731
+        kind, name, members = value("kind"), value("name"), form.get("member") or []
+        try:
+            with self._state_lock("dependency"), closing(self.state_rw()) as repo:
+                if value("do") == "remove":
+                    number = value("id")
+                    if not (number.isascii() and number.isdigit() and len(number) < 12
+                            and repo.remove_dependency(int(number))):
+                        raise dependencies.DependencyError("unknown")
+                    said = f"dependency #{number} removed"
+                else:
+                    kind, name, members = dependencies.check(kind, name, members,
+                                                             len(repo.dependencies()))
+                    number = repo.add_dependency(kind, name, members, self.clock.now())
+                    said = f"dependency #{number} added"
+        except dependencies.DependencyError as exc:
+            return HTTPStatus.BAD_REQUEST, html_type, self.map_page(
+                "apps", t, t(f"dep.err.{exc.key}", **exc.values), "failed",
+                {"kind": kind, "name": name, "members": members})
+        except LockBusy:
+            return HTTPStatus.CONFLICT, html_type, self.map_page(
+                "apps", t, t("web.do.busy"), "failed",
+                {"kind": kind, "name": name, "members": members})
+        log.info("%s by %r", said, user or "?")
+        return HTTPStatus.SEE_OTHER, "/topology?view=apps", b""
+
     def topology_page(self, query: dict, t) -> bytes:
+        name = (query.get("view") or [""])[0]
+        if name in mapviews.VIEWS:
+            return self.map_page(name, t)
         root = (query.get("root") or [""])[0].strip()
         endpoints = bool(query.get("endpoints"))
         with closing(self.state()) as repo:
@@ -1643,7 +1739,8 @@ class Site:
             subtitle = pages.summary(self.loaded, repo, self.clock.now(), t)
         if not top.data["nodes"]:
             return self.shell("/topology", t("tab.topology"),
-                              f'<p class="empty">{esc(t("web.no_topology"))}</p>', subtitle, t=t)
+                              self.map_views("", t)
+                              + f'<p class="empty">{esc(t("web.no_topology"))}</p>', subtitle, t=t)
         auto = (f'<option value=""{"" if root else " selected"}>'
                 f'{esc(t("web.topology.auto"))}</option>')
         options = auto + "".join(
@@ -1680,7 +1777,8 @@ class Site:
             f'<a href="/links">{esc(t("tab.links"))}</a></p></noscript>'
             f'<p class="note">{esc(t("web.topology.help"))}</p>'
             f'<script type="application/json" id="topo-data">{topology.render_data(top)}</script>')
-        return self.shell("/topology", t("tab.topology"), bar + canvas, subtitle, t=t,
+        return self.shell("/topology", t("tab.topology"),
+                          self.map_views("", t) + bar + canvas, subtitle, t=t,
                           script="topology.js")
 
     # ----------------------------------------------------------------- routing
@@ -1753,7 +1851,7 @@ class Site:
         if path == "/node":
             mac = (query.get("mac") or [""])[0]
             return HTTPStatus.OK, html_type, self.node_page(mac, t)
-        if path not in {page.path for page in NAV} | {"/report"}:
+        if path not in {page.path for page in NAV} | {"/report", "/topology.drawio"}:
             return (HTTPStatus.NOT_FOUND, html_type,
                     self.shell("/", t("web.not_found"), "", t=t))
         if path == "/docs":
@@ -1775,6 +1873,8 @@ class Site:
                 return HTTPStatus.OK, REPORT_TYPE, render(self.loaded, repo, now, t).encode()
         if path == "/ports":
             return self.ports_page(query, t)
+        if path == "/topology.drawio":
+            return self.drawio(query, t)
         if path == "/topology":
             return HTTPStatus.OK, html_type, self.topology_page(query, t)
         if path == "/" and not self.loaded.paths.state_file.exists():
@@ -2103,8 +2203,8 @@ class Handler(BaseHTTPRequestHandler):
         site.serving(site.sessions.user_of(token) if site.guarded else None)
         if parsed.path not in ("/login", "/logout", "/password", "/name", "/action",
                                "/snmp", "/confirm", "/accounts", "/features", "/scan",
-                               "/service-label", "/services-run", "/services-settings",
-                               "/integrations",
+                               "/service-label", "/dependencies", "/services-run",
+                               "/services-settings", "/integrations",
                                "/mission", *IMPORT_POSTS):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
@@ -2166,6 +2266,11 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path in ("/services-run", "/services-settings"):
             status, where, body = site.services_post(parsed.path, form,
                                                      site.sessions.user_of(token) or "", lang)
+            self.finish_response(status, where, body)
+            return
+        if parsed.path == "/dependencies":
+            status, where, body = site.change_dependency(form, site.sessions.user_of(token) or "",
+                                                         lang)
             self.finish_response(status, where, body)
             return
         if parsed.path == "/service-label":

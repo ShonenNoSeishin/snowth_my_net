@@ -295,6 +295,12 @@
       if (!window.confirm(form.dataset.confirm)) { event.preventDefault(); }
     });
   });
+  // one button among several of a form
+  document.querySelectorAll("button[data-confirm]").forEach(function (button) {
+    button.addEventListener("click", function (event) {
+      if (!window.confirm(button.dataset.confirm)) { event.preventDefault(); }
+    });
+  });
 })();
 
 // Escape closes an open menu (the column chooser, a folded list) and gives the focus back to it.

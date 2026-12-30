@@ -26,7 +26,8 @@ SNOWTH_HTTPS_PORT=9443 docker compose up -d
 | Nœuds | les adresses MAC et où elles se trouvent, comme `nodes.csv` ; le nom et la description s'écrivent directement dans le tableau |
 | SNMP | quelles adresses sont interrogées, avec quel identifiant, et pourquoi l'une ne répond pas (un compte et son mot de passe redemandé) |
 | Liens | les liens physiques trouvés par LLDP/CDP, comme `links.csv` |
-| Topologie | les mêmes liens dessinés : équipements en boîtes, liens en traits, l'équipement le mieux connecté en haut |
+| Topologie | les mêmes liens dessinés : équipements en boîtes, liens en traits, l'équipement le mieux connecté en haut ; et trois autres vues : les réseaux et qui s'y trouve, les applications et qui appelle qui, les hôtes et leurs invités. Chacune se télécharge en fichier draw.io |
+| Fonctionnalités | tous les interrupteurs au même endroit, et les plages où l'outil a le droit d'aller (un admin et son mot de passe redemandé) |
 | Services | les services des hôtes, d'après les derniers scans de services : ce qu'est chacun, sa catégorie, le degré de certitude (survolez pour savoir pourquoi), l'application que vous lui donnez dans la cellule, première et dernière vue ; des vues pour ceux qui sont identifiés, les ports ouverts qu'aucune règle ne nomme, et ceux qui ont disparu. Au-dessus du tableau, une ligne dit quand le scan tourne et comment s'est passé le dernier ; un admin a *Lancer maintenant* et, replié, quand il tourne (jamais, chaque jour, chaque semaine, à quelle heure) et à quelle intensité (discret, normal, complet), chacune avec son estimation de connexions et de durée et ce qu'elle risque de provoquer |
 | Conteneurs et VM | les conteneurs, VM, conteneurs LXC et hôtes que listent les intégrations, avec leurs adresses, ports, image et pile ; un admin active ou désactive chaque intégration, la lit maintenant, et en ajoute une — pour un serveur https, son certificat est affiché pour être comparé et approuvé ([integrations.md](integrations.md)) |
 | Inaccessibles | ce qui ne peut pas être interrogé en SNMP, quels voisins ne le sont pas, quels nœuds n'annoncent aucun nom — chacun avec ce qui a été essayé, pourquoi pas, et quoi tenter |
@@ -70,6 +71,28 @@ les terminaux (téléphones, postes) sont écartés tant qu'on ne les demande pa
 qui n'ont annoncé aucun lien sont dans un bloc à part sous le dessin, pour qu'un équipement dont
 LLDP est coupé se voie comme tel. Son URL (`#d3`) garde l'équipement sélectionné. Le dessin
 demande JavaScript ; sans lui, le tableau Liens dit la même chose.
+
+Trois autres vues dessinent des boîtes qui contiennent des cartes, et s'affichent aussi sans
+JavaScript :
+
+* **Réseaux** : une boîte est un réseau, tel que les interfaces des équipements le déclarent, avec
+  les adresses qui s'y trouvent ; sous son nom, les équipements qui y ont une patte. Un trait relie
+  les adresses d'un même équipement présent dans deux réseaux. Quand aucun équipement n'a donné de
+  masque, la boîte est en pointillés et un /24 est supposé. Les ponts internes des moteurs de
+  conteneurs sont écartés.
+* **Applications** : une boîte est une application, celle saisie sur la page Services ou sinon le
+  projet Compose du conteneur ; ce qui n'en a pas est réuni dans une boîte en pointillés. Un port
+  ouvert qu'aucune règle ne nomme n'est pas dessiné. **Qui appelle qui** est sous le dessin : un
+  *chemin* (chaque service appelle le suivant) ou un *centre* (tous les autres appellent le
+  premier). Une dépendance n'est jamais devinée : un opérateur la déclare, en cliquant les services
+  sur le dessin dans l'ordre ou en les choisissant dans les listes. `snowth_my_net services depend`
+  fait la même chose dans un terminal.
+* **Hôtes et invités** : une boîte est un serveur, ses cartes les conteneurs et les machines
+  virtuelles qui y tournent ; une carte en pointillés est arrêtée.
+
+Une boîte montre 60 cartes au plus, d'abord celles qui sont reliées ou nommées, puis combien il en
+reste. **draw.io** télécharge la vue en fichier pour diagrams.net, à déplacer et compléter à la
+main.
 
 Dans le terminal, l'onglet **Ports** de la fiche d'un équipement est le même tableau et l'onglet
 **Topologie** montre le réseau en arbre : chaque équipement sous celui par lequel on l'a atteint,
@@ -201,6 +224,27 @@ qu'actuellement, il faut retaper son secret. Un identifiant choisi par son nom p
 ne peut pas être supprimé. Avec `web.actions: false`, seul le fichier de configuration compte.
 
 `web.actions: false` retire cet onglet comme les boutons plus bas.
+
+## Fonctionnalités
+
+Une seule page tient tous les interrupteurs : la collecte et l'export automatiques, l'envoi, le
+suivi des voisins, les noms (DNS, puis NetBIOS, LLMNR et mDNS), le scan de services, le scan de
+ports d'une adresse, et l'accès aux intégrations Docker et Proxmox. Chaque ligne dit ce qu'elle
+fait et ce que d'autres peuvent en remarquer sur le réseau. Un changement s'applique dès la
+prochaine collecte, export ou scan : pas de redémarrage, et le fichier de configuration n'est pas
+modifié. Ce qui a été réglé ici est signalé, et **Revenir au fichier de configuration** oublie le
+tout. C'est gardé dans `features.json`, dans le dossier d'état.
+
+La page redemande le mot de passe et n'existe que pour les admins, avec `web.actions` activé.
+Quand la collecte automatique est désactivée, `snowth_my_net health` répond OK : rien n'est en
+retard quand l'arrêt est voulu. Les commandes planifiées portent `--scheduled`, qui les fait
+sortir aussitôt quand leur interrupteur est coupé ; tapées à la main sans cette option, elles
+tournent toujours. L'envoi fait exception : coupé, rien ne part, qui que ce soit qui le demande.
+
+Les **plages autorisées** se changent là aussi, jusqu'à un /8 (IPv6 : /32) chacune. Un secret SNMP
+ne suit pas : il reste limité aux plages pour lesquelles il a été saisi, ou à celles du fichier de
+configuration, tant qu'il n'est pas retapé sur la page SNMP. Une session restée ouverte ne peut
+donc pas envoyer une communauté à une adresse de son choix.
 
 ## Lancer quelque chose
 

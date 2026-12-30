@@ -644,6 +644,46 @@ button.link { background: none; border: 0; color: var(--accent); cursor: pointer
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .svc-head button.primary:disabled { opacity: .55; cursor: progress; }
 
+/* Topology, other views: boxes holding cards, drawn by the server. */
+.mapviews { margin: 0 0 10px; }
+.mapviews .views { margin: 0; }
+.mapview .topo-tools { top: auto; left: auto; bottom: 10px; right: 10px; }
+.mapview .area rect { fill: var(--stripe); stroke: var(--line); stroke-width: 1.5; }
+.mapview .area.assumed rect { stroke-dasharray: 6 5; }
+.mapview .area .title { fill: var(--text); font-size: 13.5px; font-weight: 650; }
+.mapview .area .sub, .mapview .card .sub { fill: var(--muted); font-size: 11px; }
+.mapview .card { cursor: pointer; text-decoration: none; }
+.mapview .card rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+.mapview .card .band { fill: var(--band); stroke: none; }
+.mapview .card .name { fill: var(--text); font-size: 12px; font-weight: 600; }
+.mapview .card:hover rect:not(.band), .mapview .card:focus-visible rect:not(.band),
+.mapview .card.picked rect:not(.band) { stroke: var(--accent); stroke-width: 2.4; }
+.mapview .card.off rect:not(.band), .mapview .card.more rect:not(.band) { stroke-dasharray: 4 4; }
+.mapview .card.off, .mapview .card.more { opacity: .75; }
+.mapview .line path { fill: none; stroke: var(--accent); stroke-width: 1.8; opacity: .8; }
+.mapview .line.route path { stroke: var(--muted); opacity: .45; }
+.mapview .line.lit path { opacity: 1; stroke-width: 3; }
+.mapview .tip { fill: var(--accent); }
+.mapview .dim { opacity: .15; }
+.deps-panel { max-width: 1000px; margin: 16px 0 0; }
+.deps-panel h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+ul.deps { list-style: none; margin: 0 0 10px; padding: 0; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+ul.deps li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 12px; }
+ul.deps li + li { border-top: 1px solid var(--line); }
+ul.deps li > span:not(.dep-kind) { flex: 1 1 20em; overflow-wrap: anywhere; }
+.dep-kind { color: var(--muted); font-size: 12px; }
+.dep-add > summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.dep-add form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px 14px; margin: 8px 0 0; font-size: 13px; }
+.dep-add .kinds { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 10px; }
+.dep-add .members { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px; margin: 0 0 10px; }
+.dep-add input:not([type=radio]) { font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+.dep-add button { font: inherit; border: 1px solid var(--accent); border-radius: 6px;
+  padding: 5px 16px; cursor: pointer; }
+
 /* Features page: one line per feature, one switch at its end. */
 .feats { max-width: 860px; margin: 0 0 20px; }
 .feats h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }

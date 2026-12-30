@@ -101,10 +101,10 @@ def page(site, t, message: str = "", tone: str = "ok", typed: str | None = None)
               f'maxlength="3000">{esc(allowed)}</textarea>'
               f'<p>{esc(t("feat.does.allowed"))} <a href="/snmp">{esc(t("feat.to_snmp"))}</a></p>'
               f'<button type="submit">{esc(t("feat.save"))}</button></form></section>')
-    reset = (f'<form class="feat-reset" method="post" action="/features">'
-             f'<input type="hidden" name="do" value="reset"><button type="submit" class="link" '
-             f'data-confirm="{esc(t("feat.reset_confirm"))}">{esc(t("feat.reset"))}</button>'
-             f"</form>" if chosen else "")
+    reset = (f'<form class="feat-reset" method="post" action="/features" '
+             f'data-confirm="{esc(t("feat.reset_confirm"))}">'
+             f'<input type="hidden" name="do" value="reset"><button type="submit" class="link">'
+             f'{esc(t("feat.reset"))}</button></form>' if chosen else "")
     body = (f'<p class="intro">{esc(t("feat.intro"))}</p>{notice}{"".join(groups)}{ranges}{reset}')
     return site.shell("/features", t("feat.title"), body, t=t)
 

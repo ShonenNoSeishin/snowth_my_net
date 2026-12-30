@@ -162,3 +162,43 @@ def test_the_page_says_what_is_on_and_what_was_set_here(tmp_path):
     assert "<script>" not in act(site, do="allowed", allowed="<script>")[1]
     status, body = act(site, do="reset")
     assert status == 200 and "feat-here" not in body
+
+
+def rewritten(tmp_path, old, new):
+    config = managed(tmp_path).loaded.paths.config_file
+    config.write_text(config.read_text().replace(old, new))
+    return load_config(config)
+
+
+@pytest.mark.parametrize("allowed, scope", [
+    ("[192.0.2.0/24]", ["192.0.2.0/24", "192.0.2.1/32", "203.0.113.9/32"]),
+    ("[]", ["192.0.2.1/32", "203.0.113.9/32"])])
+def test_a_credential_of_the_file_without_a_scope_keeps_to_the_file(tmp_path, allowed, scope):
+    loaded = rewritten(tmp_path, ", scope: [192.0.2.0/24]", "")
+    config = loaded.paths.config_file
+    config.write_text(config.read_text().replace("[192.0.2.0/24, 10.1.50.0/24]", allowed))
+    config.write_text(config.read_text() + "devices: [{address: 203.0.113.9}, "
+                      "{address: 203.0.113.0/24}]\n")
+    loaded = load_config(config)
+    assert loaded.cfg.credentials[0].scope == []            # as the file says
+    features.set_allowed(loaded, "192.0.2.0/24 198.51.100.0/24")
+    again = load_config(config)
+    assert [str(n) for n in again.cfg.credentials[0].scope] == scope
+    assert page._waiting(again) == ["office"]
+    features.forget(again)
+    assert load_config(config).cfg.credentials[0].scope == []
+
+
+def test_a_narrower_range_leaves_a_credential_alone(tmp_path):
+    loaded = rewritten(tmp_path, ", scope: [192.0.2.0/24]", "")
+    features.set_allowed(loaded, "192.0.2.0/25")
+    assert load_config(loaded.paths.config_file).cfg.credentials[0].scope == []
+
+
+def test_names_are_never_asked_everywhere(tmp_path):
+    loaded = rewritten(tmp_path, "[192.0.2.0/24, 10.1.50.0/24]", "[]")
+    with pytest.raises(features.FeatureError) as caught:
+        features.switch(loaded, "names", True)
+    assert caught.value.key == "ranges"
+    features.path_of(loaded).write_text('{"names": true}')
+    assert load_config(loaded.paths.config_file).cfg.names.probe == []

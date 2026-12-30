@@ -121,6 +121,8 @@ def apply(loaded) -> None:
     if asked and not base["names"] and not cfg.names.networks:
         # Turned on here, the question stays where the tool was allowed to go.
         cfg.names.networks = [n for n in cfg.discovery.allowed if n]
+        if not cfg.names.networks:            # an empty list would mean "everywhere"
+            cfg.names.probe = []
 
 
 def is_on(loaded, name: str) -> bool:
@@ -147,6 +149,9 @@ def changed(loaded) -> set[str]:
 def switch(loaded, name: str, on: bool) -> None:
     if name not in SWITCHES or missing(loaded, name):
         raise FeatureError("unknown")
+    if name == "names" and on and not base_of(loaded)["names"] and not (
+            loaded.cfg.discovery.allowed or loaded.cfg.names.networks):
+        raise FeatureError("ranges")
     _write(loaded, _read(loaded) | {name: on})
     apply(loaded)
 
