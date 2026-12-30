@@ -749,3 +749,28 @@ def test_a_port_that_is_no_web_server_stays_as_it_was(monkeypatch):
         port = {"port": silent.getsockname()[1], "service": "x", "method": "table"}
         webpage.complete([("127.0.0.1", port)], 1000)
     assert port["method"] == "table" and "http_title" not in port
+
+
+def test_a_raw_print_port_is_never_written_to(monkeypatch):
+    """What it receives comes out on paper."""
+    asked = []
+
+    async def read(address, port, context):
+        asked.append(port)
+
+    monkeypatch.setattr(webpage, "read", read)
+    webpage.complete([("192.0.2.1", {"port": p}) for p in (515, 9100, 9101, 9107, 8006)], 5000)
+    assert set(asked) == {8006}
+    asked.clear()
+    webpage.complete([("192.0.2.1", {"port": p}) for p in range(20000, 20100)], 5000)
+    assert len(set(asked)) == webpage.PER_HOST
+
+
+def test_a_hostile_page_does_not_hold_the_reader():
+    import time
+
+    began = time.monotonic()
+    for body in (b"<title" * 11000, b"<title>" + b"<" * 65000, b"<title x" + b" " * 65000,
+                 b"<title>" * 9000):
+        assert webpage.TITLE.search(body) is None
+    assert time.monotonic() - began < 0.5

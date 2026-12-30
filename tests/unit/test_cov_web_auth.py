@@ -730,7 +730,13 @@ def test_a_weaker_hash_is_made_again_at_the_next_sign_in(tmp_path, monkeypatch):
     form = {"user": ["alice"], "password": ["another-long-password"]}
     assert site.sign_in(form, "192.0.2.1")[0] == 401
     assert len(checked) == 2 and site.account_of("alice").hash == old     # as slow as a stranger
+    mallory = form | {"user": ["mallory"]}
+    checked.clear()
+    assert site.sign_in(mallory, "192.0.2.2")[0] == 401
+    assert len(checked) == 2 and old in checked                          # and the reverse
     status, _where, _body, token = site.sign_in(form | {"password": [PASSWORD]}, "192.0.2.1")
     new = site.account_of("alice").hash
     assert status == 303 and new != old and auth.same_cost(new) and real(PASSWORD, new)
     assert site.sessions.user_of(token) == "alice"
+    checked.clear()
+    assert site.sign_in(mallory, "192.0.2.2")[0] == 401 and len(checked) == 1

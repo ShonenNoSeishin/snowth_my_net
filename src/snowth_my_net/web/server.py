@@ -329,6 +329,11 @@ class Site:
             return Account(name, self.fixed[name], must_change=False, from_file=True)
         return self.store.read().get(name)
 
+    def older_hash(self) -> str:
+        """The hash of an account made with other settings than today's, if there is one."""
+        stored = [*self.fixed.values(), *(a.hash for a in self.store.read().values())]
+        return next((h for h in stored if not same_cost(h)), "")
+
     def set_password(self, name: str, password: str) -> None:
         with self.writing:
             self.store.set(name, hash_password(password), must_change=False)
@@ -368,10 +373,12 @@ class Site:
         if not verify_password(password, account.hash if account else DUMMY_HASH) or (
                 account is None):
             reason = "no such account" if account is None else "wrong password"
+            # A hash of an earlier version is quicker to check: the time of the answer would tell
+            # which accounts exist. While there is one, every failure costs one check of each kind.
             if account is not None and not same_cost(account.hash):
-                # A hash of an earlier version is quicker to check: the time of the answer
-                # would tell which accounts exist.
                 verify_password(password, DUMMY_HASH)
+            elif older := self.older_hash():
+                verify_password(password, older)
             log.warning("failed login for %r from %s: %s", user[:40], address, reason)
             return (HTTPStatus.UNAUTHORIZED, "text/html; charset=utf-8",
                     self.login_page(t("web.bad_login"), target, t, user), None)

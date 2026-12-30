@@ -3,6 +3,7 @@
 nmap runs its web scripts only on a port it took for a web server, and misses some. One plain
 ``GET /`` settles it, over TLS or not. The certificate is not checked: nothing secret is sent, and
 the answer only names a service. A redirection is not followed: it could lead to another host.
+A printer's raw port is never touched: it prints what it gets.
 """
 
 from __future__ import annotations
@@ -16,7 +17,10 @@ import ssl
 TIMEOUT = 3.0
 MAX_PAGE = 64 * 1024
 AT_ONCE = 50
-TITLE = re.compile(rb"<title[^>]*>(.{0,300}?)</title", re.IGNORECASE | re.DOTALL)
+PER_HOST = 40                       # pages read on one host, at most
+# JetDirect and its kin, LPD, Zebra: whatever is sent there may come out on paper.
+NEVER = frozenset({515, 6101, *range(9100, 9110), 9220, 9290, 9291, 9292})
+TITLE = re.compile(rb"<title[^<>]{0,200}>([^<]{0,300})</title", re.IGNORECASE | re.DOTALL)
 SERVER = re.compile(rb"^server:[ \t]*([^\r\n]{1,200})", re.IGNORECASE | re.MULTILINE)
 
 
@@ -81,7 +85,11 @@ async def _complete(entries: list[tuple[str, dict]], rate: int) -> None:
                     return
 
     async with asyncio.TaskGroup() as group:
+        asked: dict[str, int] = {}
         for address, entry in entries:
+            asked[address] = asked.get(address, 0) + 1
+            if entry["port"] in NEVER or asked[address] > PER_HOST:
+                continue
             group.create_task(one(address, entry))
             await asyncio.sleep(1 / max(rate, 1))
 
