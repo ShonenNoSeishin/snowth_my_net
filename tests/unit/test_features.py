@@ -255,3 +255,49 @@ def test_a_secret_typed_while_no_range_was_allowed_does_not_follow_later_ones(tm
         assert "typed" not in tried(load_config(loaded.paths.config_file), "203.0.113.66")
     credential_store.save(loaded, False, "typed", "2c", "", {"community": "typed-once-more"})
     assert "typed" in tried(load_config(loaded.paths.config_file), "203.0.113.66")
+
+
+def test_names_follow_the_ranges_of_the_page_and_spare_the_excluded(tmp_path):
+    from ipaddress import ip_network
+
+    from snowth_my_net.enrich.probe import may_ask
+
+    def names(networks, ranges):
+        loaded = managed(tmp_path / str(len(list(tmp_path.iterdir())))).loaded
+        cfg = loaded.cfg
+        loaded.base_features = None
+        cfg.names.probe, cfg.names.networks = ["mdns"], [ip_network(n) for n in networks]
+        features.set_allowed(loaded, ranges)
+        return loaded, [str(n) for n in cfg.names.networks]
+
+    allowed = [str(n) for n in managed(tmp_path / "x").loaded.cfg.discovery.allowed]
+    assert names(allowed, "198.51.100.0/24")[1] == ["198.51.100.0/24"]        # the form's list
+    assert names([], "198.51.100.0/24")[1] == ["198.51.100.0/24"]
+    assert names(["192.0.2.0/25"], "192.0.2.0/24")[1] == ["192.0.2.0/25"]     # one of its own
+    loaded, kept = names(["192.0.2.0/25"], "198.51.100.0/24")
+    assert kept == [] and loaded.cfg.names.probe == []                        # not "everywhere"
+    loaded, _ = names(allowed, "192.0.2.0/24")
+    loaded.cfg.discovery.exclude = [ip_network("192.0.2.51/32")]
+    assert may_ask(loaded.cfg, "192.0.2.50") and not may_ask(loaded.cfg, "192.0.2.51")
+    assert not may_ask(loaded.cfg, "198.51.100.1")
+
+
+@pytest.mark.parametrize("file, first, expected", [
+    ("services: {enabled: true, every: weekly, at: '03:30', profile: quick, rate: 20}", None,
+     ("weekly", "03:30", "custom", "configuration")),
+    ("", ("weekly", "04:00", "mon", "discreet"), ("weekly", "04:00", "discreet", "interface")),
+    ("", None, ("daily", "02:00", "normal", "interface"))])
+def test_the_scan_switch_brings_back_the_same_scan(tmp_path, file, first, expected):
+    from snowth_my_net.services import settings
+
+    loaded = managed(tmp_path).loaded
+    config = loaded.paths.config_file
+    config.write_text(config.read_text() + "\n" + file + "\n")
+    loaded = load_config(config)
+    if first:
+        settings.save(loaded, *first)
+    if first or file:
+        assert not settings.switch(loaded, False).enabled
+        assert not settings.switch(loaded, False).enabled             # twice changes nothing
+    now = settings.switch(loaded, True)
+    assert (now.every, now.at, now.intensity, now.source) == expected

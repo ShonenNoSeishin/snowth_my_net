@@ -300,6 +300,7 @@ class LauncherHandler(Handler):
             page = launcher.home_page(t, t("portable.failed", reason=str(exc)))
         self.answer(status, page, cookies=cookies)
 
+    pages = ("/", "/new")
     posts = ("/new", "/open", "/delete", "/quit", "/update")
 
 

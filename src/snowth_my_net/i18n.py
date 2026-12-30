@@ -2104,8 +2104,8 @@ WEB = {
     "unreach.neighbor.tried": ("not attempted", "non tentée"),
     "unreach.neighbor.pending": ("nothing stops it: the next collect will try it",
                                  "rien ne l'en empêche : la prochaine collecte l'essaiera"),
-    "unreach.names.outside": ("outside names.networks, so never asked",
-                              "hors de names.networks, donc jamais interrogé"),
+    "unreach.names.outside": ("excluded, or outside the ranges where names are asked",
+                              "exclu, ou hors des plages où les noms sont demandés"),
     "unreach.names.silent": ("no answer", "aucune réponse"),
     "unreach.names.dropped": ("answered, but states the MAC {mac}, which is not this row's: "
                               "the name was dropped",

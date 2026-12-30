@@ -63,6 +63,8 @@ def act(site, form: dict, address: str, t) -> tuple[int, str, bytes]:
             mission.save()
             return HTTPStatus.OK, HTML, page(site, t, t("mission.saved"))
         if what == "export":
+            if site.jobs.current is not None:     # it would be ended, and the zip half empty
+                return HTTPStatus.CONFLICT, HTML, page(site, t, t("web.do.busy"), "failed")
             target = mission.export()
             return HTTPStatus.OK, HTML, page(site, t, t("mission.exported", path=target))
         if what == "close":

@@ -36,7 +36,7 @@ writes waits for the state lock, up to `general.lock_wait`.
 | Command | What it does | Options |
 |---|---|---|
 | `setup` | the installation form, served once on the loopback: writes the configuration, one file per secret, `.env` and the admin account (`install.sh` runs it for you) | `--dir`, `--mode`, `--listen`, `--port`, `--public-port`, `--hostnames`, `--timezone`, `--uid`, `--gid`, `--language`, `--open` |
-| `update` | check, prepare or take back a signed release; `update.sh` and the portable edition run it for you | `--check` (the default), `--prepare`, `--swap`, `--rollback`, `--state`, `--from`, `--dir`, `--edition` |
+| `update` | check, prepare or take back a signed release; `update.sh` and the portable edition run it for you | `--check` (the default), `--prepare`, `--swap`, `--rollback`, `--repair`, `--state`, `--from`, `--dir`, `--edition` |
 | `init` | write a commented example configuration | `--output`, `--force` |
 | `check` | diagnose the configuration, the credentials and the MIB support of each device; it polls them | `--quick` (one request per MIB), `--save` (remember the credentials that work), addresses |
 | `version` | print the version | |
@@ -50,7 +50,7 @@ writes waits for the state lock, up to `general.lock_wait`.
 | `export` | write the CSV, JSON and map files | `--only devices,nodes,links,snapshot,map`, `--no-hooks` |
 | `push` | send the exported files to the push targets | `--target`, `--file`, `--wait`, `--dry-run`, `--no-hooks` |
 | `run` | collect, export and push in one go | `--no-collect`, `--no-push`, `--wait`, `--no-hooks` |
-| `names ask` | ask every node its own name over `names.probe`, answers cached | `--force` (ask again whatever the cache says) |
+| `names ask` | ask every node its own name over `names.probe`, answers cached | `--force` (ask again whatever the cache says), `--scheduled` (leave at once when the names are switched off) |
 | `cron print` | print the crontab lines generated from `schedule:` | `--format` (`crontab`, `cron.d`, `supercronic`) |
 | `health` | fail when the last successful collect is too old | `--max-age` (for example `30m`) |
 

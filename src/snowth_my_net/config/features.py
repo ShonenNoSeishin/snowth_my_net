@@ -118,6 +118,18 @@ def apply(loaded) -> None:
     asked = data.get("names", bool(base["names"]))
     cfg.names.probe = (list(base["names"]) or list(PROTOCOLS)) if asked else []
     cfg.names.networks = list(base["names_networks"])
+    if "allowed" in data and asked:
+        # The ranges of the page hold here too. A list that was just the allowed ranges (the
+        # setup form writes that) follows them; one of its own only keeps what is inside.
+        kept = [n for n in cfg.names.networks if n]
+        if not kept or set(kept) == {n for n in base["allowed"] if n}:
+            cfg.names.networks = list(cfg.discovery.allowed)
+        else:
+            cfg.names.networks = [n if n.subnet_of(a) else a for n in kept
+                                  for a in cfg.discovery.allowed
+                                  if n.version == a.version and n.overlaps(a)]
+            if not cfg.names.networks:        # an empty list would mean "everywhere"
+                cfg.names.probe = []
     if asked and not base["names"] and not cfg.names.networks:
         # Turned on here, the question stays where the tool was allowed to go.
         cfg.names.networks = [n for n in cfg.discovery.allowed if n]

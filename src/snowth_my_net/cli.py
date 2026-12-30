@@ -1754,6 +1754,8 @@ def cmd_names(args: argparse.Namespace) -> int:
     loaded = load(args)
     cfg = loaded.cfg.names
     if not cfg.probe:
+        if getattr(args, "scheduled", False):
+            return EXIT_OK
         raise ManualError("names.probe is empty: nothing to ask (list netbios, llmnr or mdns)")
     now = Clock().now()
     with Locked(loaded, "names ask", loaded.cfg.general.lock_wait.default):
@@ -2293,6 +2295,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["ask"])
     p.add_argument("--force", action="store_true",
                    help="ask again even where an answer is still cached")
+    p.add_argument("--scheduled", action="store_true",
+                   help="exit at once if the Features page switched the names off")
     p.set_defaults(func=cmd_names)
 
     p = sub.add_parser("scan", parents=[common],

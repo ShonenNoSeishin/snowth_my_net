@@ -90,16 +90,15 @@ def test_probing_with_no_network_listed_asks_for_the_choice_to_be_written(tmp_pa
 # --------------------------------------------------------------------------- the schedule
 
 
-def test_the_names_job_is_scheduled_only_when_something_can_be_asked(tmp_path):
+def test_the_names_job_is_scheduled_and_leaves_by_itself_when_switched_off(tmp_path):
     loaded = make_loaded(tmp_path)
     loaded.cfg.schedule.names = "30 6 * * *"
-    assert not [line for line in cron_lines(loaded) if "names" in line.command]
     assert "schedule.names is set but names.probe is empty" in " ".join(config_warnings(loaded))
 
     loaded.cfg.names.probe = ["netbios"]
     lines = [line for line in cron_lines(loaded) if "names" in line.command]
     assert len(lines) == 1 and lines[0].schedule == "30 6 * * *"
-    assert lines[0].command[-2:] == ["names", "ask"]
+    assert lines[0].command[-3:] == ["names", "ask", "--scheduled"]       # it leaves by itself
 
 
 def test_a_cron_expression_for_it_is_checked_like_the_others():
@@ -279,7 +278,7 @@ def test_a_silent_host_an_outside_network_and_a_wrong_mac_are_three_different_re
     assert why["192.0.2.50"] == "no answer"
     assert "states the MAC 00:11:22:33:44:55" in why["192.0.2.51"]       # dropped, and said
     # 192.0.2.60 lies outside 192.0.2.48/29: it is never asked, and the page says so
-    assert "outside names.networks" in why["192.0.2.60"]
+    assert "outside the ranges" in why["192.0.2.60"]
 
 
 def test_the_pills_count_each_kind_and_isolate_it(tmp_path):

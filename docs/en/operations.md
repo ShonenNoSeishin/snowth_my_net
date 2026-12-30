@@ -25,6 +25,9 @@ snowth_my_net/
 | `state.sqlite` | the inventory — devices, MAC and ARP observations, links, runs — **and what you set by hand in it**: per-device settings (`device set`), collectors and reports built in the terminal interface | the next collect rebuilds the inventory, not the hand-made settings |
 | `node_names.json` | the names and descriptions you gave to MAC addresses | the names are gone |
 | `web_accounts.json` | the password hashes of the web accounts | the passwords are gone; new first-login passwords are invented and written to the log |
+| `features.json`, `services_settings.json` | what was set on the Features and Services pages | the configuration file decides again |
+| `snmp_credentials.json`, `snmp_secrets/` | the SNMP credentials typed in the interface, one file (mode 600) per secret | those of the configuration file apply again |
+| `integrations.json`, `integration_secrets/` | the Docker and Proxmox servers added in the interface, and their tokens | they are to be added again |
 | `oui.tsv.gz` | the vendor database fetched by `oui-update` | the copy built into the tool is used again |
 | `state.lock` | the lock that lets only one writer at a time in | nothing |
 
@@ -124,8 +127,7 @@ docker compose exec web snowth_my_net collect      # the first write upgrades th
 | Keep | Why |
 |---|---|
 | `config/` and `secrets/` | your configuration and the values it points at: the only part that cannot be rebuilt |
-| `data/node_names.json` | the names and descriptions written by hand |
-| `data/web_accounts.json` | the web passwords |
+| `data/*.json`, `data/snmp_secrets/`, `data/integration_secrets/` | what was set in the interface: names, web passwords, switches, SNMP credentials, integrations. The archive holds secrets: keep it as safe as `secrets/` |
 | `data/state.sqlite` | the inventory and its 30 days of history, plus the settings made by hand |
 | `.env`, `compose.override.yml` | your Compose settings |
 
@@ -134,7 +136,8 @@ The state runs in WAL mode, so a file copied while a collect is writing can be i
 
 ```bash
 docker compose exec -T snowth python -c "import sqlite3; s = sqlite3.connect('/var/lib/snowth_my_net/state.sqlite'); d = sqlite3.connect('/var/lib/snowth_my_net/state.backup.sqlite'); s.backup(d)"
-tar czf snowth-backup-$(date +%F).tgz config secrets .env data/node_names.json data/web_accounts.json data/state.backup.sqlite
+tar czf snowth-backup-$(date +%F).tgz config secrets .env data/state.backup.sqlite \
+  $(ls -d data/*.json data/snmp_secrets data/integration_secrets 2>/dev/null)
 ```
 
 To restore, stop everything, put the files back, and drop the write-ahead files of the state you

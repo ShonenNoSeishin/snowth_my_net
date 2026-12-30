@@ -296,19 +296,19 @@ def test_a_service_keeps_when_it_appeared_and_its_label(tmp_path):
 # --------------------------------------------------------------------------- exports
 
 
-def test_services_csv_and_the_snapshot_only_with_the_scan_on(tmp_path):
+def test_services_csv_and_the_snapshot_once_there_is_something_or_the_scan_is_on(tmp_path):
     from snowth_my_net.clock import Clock
     from snowth_my_net.export.run import export
 
     repo = build_state(tmp_path)
-    repo.save_services({"192.0.2.1": [(port(22, "ssh"), RULES.identify(port(22, "ssh")))]},
-                       Clock().now())
     loaded = make_loaded(tmp_path)
     export(loaded, repo, Clock())
     out = loaded.paths.output_dir
     assert not (out / "services.csv").exists()
     assert "services" not in json.loads((out / "snapshot.json").read_text())
-    loaded.cfg.services.enabled = True
+    # Found by a scan started by hand, the schedule being off: exported all the same.
+    repo.save_services({"192.0.2.1": [(port(22, "ssh"), RULES.identify(port(22, "ssh")))]},
+                       Clock().now())
     export(loaded, repo, Clock())
     text = (out / "services.csv").read_text()
     assert text.startswith('"IP Address","Host Name",Port,Protocol,Service,Category')

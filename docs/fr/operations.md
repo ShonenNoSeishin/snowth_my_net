@@ -25,6 +25,9 @@ snowth_my_net/
 | `state.sqlite` | l'inventaire — équipements, observations MAC et ARP, liens, collectes — **et ce que vous y réglez à la main** : réglages par équipement (`device set`), collecteurs et rapports construits dans l'interface en terminal | la prochaine collecte reconstruit l'inventaire, pas les réglages faits à la main |
 | `node_names.json` | les noms et descriptions donnés aux adresses MAC | les noms sont perdus |
 | `web_accounts.json` | les empreintes des mots de passe des comptes web | les mots de passe sont perdus ; de nouveaux mots de passe de première connexion sont inventés et écrits dans le journal |
+| `features.json`, `services_settings.json` | ce qui a été réglé sur les pages Fonctionnalités et Services | le fichier de configuration décide à nouveau |
+| `snmp_credentials.json`, `snmp_secrets/` | les identifiants SNMP tapés dans l'interface, un fichier (mode 600) par secret | ceux du fichier de configuration s'appliquent à nouveau |
+| `integrations.json`, `integration_secrets/` | les serveurs Docker et Proxmox ajoutés dans l'interface, et leurs jetons | ils sont à ajouter à nouveau |
 | `oui.tsv.gz` | la base des constructeurs récupérée par `oui-update` | la copie intégrée à l'outil est de nouveau utilisée |
 | `state.lock` | le verrou qui ne laisse entrer qu'un seul écrivain à la fois | rien |
 
@@ -129,8 +132,7 @@ docker compose exec web snowth_my_net collect      # la première écriture met 
 | À garder | Pourquoi |
 |---|---|
 | `config/` et `secrets/` | votre configuration et les valeurs vers lesquelles elle pointe : la seule partie qui ne se reconstruit pas |
-| `data/node_names.json` | les noms et descriptions écrits à la main |
-| `data/web_accounts.json` | les mots de passe web |
+| `data/*.json`, `data/snmp_secrets/`, `data/integration_secrets/` | ce qui a été réglé dans l'interface : noms, mots de passe web, interrupteurs, identifiants SNMP, intégrations. L'archive contient des secrets : gardez-la aussi bien que `secrets/` |
 | `data/state.sqlite` | l'inventaire et ses 30 jours d'historique, plus les réglages faits à la main |
 | `.env`, `compose.override.yml` | vos réglages Compose |
 
@@ -140,7 +142,8 @@ de tourner :
 
 ```bash
 docker compose exec -T snowth python -c "import sqlite3; s = sqlite3.connect('/var/lib/snowth_my_net/state.sqlite'); d = sqlite3.connect('/var/lib/snowth_my_net/state.backup.sqlite'); s.backup(d)"
-tar czf snowth-backup-$(date +%F).tgz config secrets .env data/node_names.json data/web_accounts.json data/state.backup.sqlite
+tar czf snowth-backup-$(date +%F).tgz config secrets .env data/state.backup.sqlite \
+  $(ls -d data/*.json data/snmp_secrets data/integration_secrets 2>/dev/null)
 ```
 
 Pour restaurer, arrêtez tout, remettez les fichiers, et supprimez les fichiers d'écriture

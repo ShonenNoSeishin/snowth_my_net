@@ -512,3 +512,87 @@ def test_a_mission_brings_only_the_two_choices_of_the_form(tmp_path):
     data["discovery"]["allowed"] = []                       # no range is not "everywhere"
     files["config.yml"] = yaml.safe_dump(data).encode()
     assert yaml.safe_load(missions.accept(files)["config.yml"])["names"]["probe"] == []
+
+
+def test_the_scan_of_a_mission_starts_though_a_collect_does_at_the_same_minute(tmp_path,
+                                                                               monkeypatch):
+    from datetime import datetime, timedelta
+
+    mission = make(tmp_path)
+    started, minute = [], [datetime(2027, 1, 4, 14, 28).astimezone()]
+
+    class Jobs:
+        current = None
+
+        def start(self, what, by):
+            started.append((what, minute[0].minute))
+            self.current = what
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return minute[0]
+
+    class Over:
+        turns = 0
+
+        def wait(self, _seconds):
+            self.turns += 1
+            if self.turns % 2:
+                minute[0] += timedelta(minutes=1)
+            else:
+                mission.server.site.jobs.current = None          # the collect is over
+            return self.turns > 16
+
+        is_set = set = lambda self: True
+
+    class Holder:
+        pass
+
+    mission.loaded = Holder()
+    mission.loaded.paused = frozenset()
+    mission.loaded.cfg = Holder()
+    mission.loaded.cfg.schedule = Holder()
+    mission.loaded.cfg.schedule.collect = "*/10 * * * *"
+    mission.server = Holder()
+    mission.server.site = Holder()
+    mission.server.site.jobs = Jobs()
+    monkeypatch.setattr(missions, "datetime", Clock)
+    monkeypatch.setattr(mission, "_scan_if_due",
+                        lambda now: mission.server.site.jobs.start("services", "schedule"))
+    monkeypatch.setattr(mission, "changed", lambda: False)
+    over, mission._over = mission._over, Over()
+    mission._keep()
+    mission._over, mission.server = over, None
+    mission.close()
+    assert ("collect", 30) in started and ("services", 30) in started, started
+
+
+def test_an_export_never_ends_what_runs_and_a_stopped_run_says_so(tmp_path):
+    import sqlite3
+    from types import SimpleNamespace
+
+    from snowth_my_net.web import mission as page
+
+    mission = make(tmp_path)
+    try:
+        mission.start()
+        site = mission.server.site
+        site.jobs.stop()
+        site.jobs.current = SimpleNamespace(what="services", running=True)
+        said = page.act(site, {"do": ["export"]}, "127.0.0.1", Translator("en"))
+        site.jobs.current = None
+        assert said[0] == 409 and b"already running" in said[2]
+        path = mission.workdir / "state" / "state.sqlite"
+        from snowth_my_net.state.db import open_db
+
+        conn = open_db(path)
+        with conn:
+            conn.execute("INSERT INTO runs(command, started_at) VALUES ('services', 1)")
+        conn.close()
+        mission._stop_jobs()
+        with sqlite3.connect(path) as conn:
+            assert conn.execute("SELECT status FROM runs WHERE command = 'services'"
+                                ).fetchall() == [("aborted",)]
+    finally:
+        mission.close()

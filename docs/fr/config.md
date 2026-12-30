@@ -320,7 +320,7 @@ l'hôte, le planificateur du conteneur au démarrage.
 |---|---|---|
 | `schedule.collect` | `*/10 * * * *` | Fréquent : les pare-feu font expirer les entrées ARP en quelques minutes, et l'état accumule les observations entre deux exports. `null` le désactive. |
 | `schedule.export_push` | `0 11,18 * * *` | `run --no-collect` (export, puis push s'il existe des cibles). |
-| `schedule.names` | aucune | `names ask` : demander son nom à chaque nœud, réponses mises en cache. Demande `names.probe` ; sans lui rien n'est planifié et `check` le dit. |
+| `schedule.names` | aucune | `names ask` : demander son nom à chaque nœud, réponses mises en cache. Demande `names.probe`, ou l'interrupteur de la page Fonctionnalités ; sans l'un ni l'autre elle ne fait rien et `check` le dit. |
 | `schedule.timezone` | fuseau du processus | Sert uniquement à interpréter la planification (`CRON_TZ`) ; toutes les sorties sont en UTC. |
 | `schedule.health_max_age` | `auto` | Âge admis de la dernière collecte réussie pour `health` ; `auto` = deux fois le plus long intervalle de `schedule.collect`. |
 

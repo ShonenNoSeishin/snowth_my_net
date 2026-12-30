@@ -82,11 +82,8 @@ def effective(loaded: LoadedConfig) -> Settings:
     base = _from_config(loaded)
     if not loaded.cfg.web.actions:
         return base          # web.actions off: the interface changes nothing, the file decides
-    try:
-        saved = json.loads(path_of(loaded).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return base
-    if not isinstance(saved, dict):
+    saved = _saved(loaded)
+    if not saved:
         return base
     every = saved.get("every") if saved.get("every") in EVERY else base.every
     at = saved.get("at") if isinstance(saved.get("at"), str) and TIME.fullmatch(
@@ -105,13 +102,39 @@ def save(loaded: LoadedConfig, every: str, at: str, weekday: str, intensity: str
     if every not in EVERY or not TIME.fullmatch(at) or weekday not in WEEKDAYS or (
             intensity not in INTENSITIES):
         raise ValueError("a setting outside its list")
+    return _write(loaded, {"every": every, "at": at, "weekday": weekday, "intensity": intensity})
+
+
+def switch(loaded: LoadedConfig, on: bool) -> Settings:
+    """On or off and nothing else: when and how come back as they were."""
+    now = effective(loaded)
+    if on == now.enabled:
+        return now
+    kept = {"at": now.at, "weekday": now.weekday, "intensity": now.intensity}
+    if not on:
+        return _write(loaded, kept | {"every": "off", "was": now.every, "of": now.source})
+    saved = _saved(loaded)
+    if saved.get("of") == "configuration" and loaded.cfg.services.enabled:
+        return forget(loaded)
+    was = saved.get("was")
+    return _write(loaded, kept | {"every": was if was in ("daily", "weekly") else "daily"})
+
+
+def _saved(loaded: LoadedConfig) -> dict:
+    try:
+        saved = json.loads(path_of(loaded).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return saved if isinstance(saved, dict) else {}
+
+
+def _write(loaded: LoadedConfig, data: dict) -> Settings:
     path = path_of(loaded)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp = fresh_temp(path, 0o640)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
-            json.dump({"every": every, "at": at, "weekday": weekday, "intensity": intensity},
-                      out)
+            json.dump(data, out)
         replace(temp, path)
     except BaseException:
         temp.unlink(missing_ok=True)

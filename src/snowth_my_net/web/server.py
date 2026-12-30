@@ -101,6 +101,15 @@ ASSETS = {"style.css": "text/css; charset=utf-8", "app.js": "text/javascript; ch
           "mapviews.js": "text/javascript; charset=utf-8", "icon.svg": "image/svg+xml"}
 
 
+# Paths that only take a form, and the page each one belongs to.
+POST_ONLY = {"/action": "/runs", "/services-run": "/services", "/services-settings": "/services",
+             "/service-label": "/services", "/integrations": "/workloads", "/confirm": "/",
+             "/dependencies": "/topology?view=apps", "/name": "/nodes"}
+NEEDS_STATE = frozenset({"/", "/ports", "/nodes", "/node", "/links", "/topology", "/unreachable",
+                         "/services", "/workloads", "/runs", "/files", "/report", "/scan",
+                         "/topology.drawio"})
+
+
 def _asset_bytes() -> dict[str, bytes]:
     return {name: resources.files("snowth_my_net.web.assets").joinpath(name).read_bytes()
             for name in ASSETS}
@@ -242,6 +251,7 @@ class Site:
         """Remember who the current request is for (see ``self.request``)."""
         self.request.user = user
         self.request.set = True
+        self.request.query = {}
 
     def role(self) -> str:
         """The role of the reader of this request; ``admin`` outside a request."""
@@ -493,8 +503,10 @@ class Site:
         tools = (f'<button type="button" id="theme" class="icon" '
                  f'title="{esc(t("web.theme"))}" aria-label="{esc(t("web.theme"))}"></button>'
                  + "".join(
-                     '<a class="lang{}" href="?lang={}">{}</a>'.format(
-                         " on" if code == t.lang else "", code, code.upper())
+                     '<a class="lang{}" href="?{}">{}</a>'.format(
+                         " on" if code == t.lang else "",
+                         esc(urlencode({**getattr(self.request, "query", {}), "lang": code})),
+                         code.upper())
                      for code in LANGUAGES))
         if logged_in and self.guarded:
             who = getattr(self.request, "user", None)
@@ -1816,6 +1828,7 @@ class Site:
         if path == "/healthz":
             return HTTPStatus.OK, "text/plain; charset=utf-8", b"ok\n"
         self.serving(self.sessions.user_of(token) if self.guarded else None)
+        self.request.query = {k: v[0][:200] for k, v in query.items() if v}   # kept by EN / FR
         if self.guarded and self.request.user is None:
             self.log_refusal(token, path)
             if path == "/login":
@@ -1857,6 +1870,8 @@ class Site:
             return HTTPStatus.OK, html_type, self.password_page(who, t=t)
         if self.must_change(who):                       # nothing else until it is chosen
             return HTTPStatus.SEE_OTHER, "/password", b""
+        if path in POST_ONLY:                 # reloaded, or its language changed, after a form
+            return HTTPStatus.SEE_OTHER, POST_ONLY[path], b""
         if path.startswith("/download/"):
             return self.download(path.removeprefix("/download/"))
         if path in (IMPORT_PATH, TEMPLATE_PATH) and not self.writable:
@@ -1865,6 +1880,16 @@ class Site:
             return self.import_page(t)
         if path == TEMPLATE_PATH:
             return HTTPStatus.OK, CONTENT_TYPES[".csv"], self.import_template()
+        if path in NEEDS_STATE and not self.loaded.paths.state_file.exists():
+            # Nothing collected yet, ever: every page says what to do, not "no state".
+            running = self.jobs.current is not None
+            label = next((page.label_key for page in NAV if page.path == path), "tab.devices")
+            before = self.read_only_banner(t)
+            if path == "/runs":
+                before += self.actions_panel(t)
+            return (HTTPStatus.OK, html_type,
+                    self.shell(path, t(label), before + self.first_steps(t), t("status.never"),
+                               t=t, refresh=5 if running else 0))
         if path == "/scan":
             if not self.scannable:
                 return self.refusal_page(t, self.guarded and self.loaded.cfg.web.actions
@@ -1899,12 +1924,6 @@ class Site:
             return self.drawio(query, t)
         if path == "/topology":
             return HTTPStatus.OK, html_type, self.topology_page(query, t)
-        if path == "/" and not self.loaded.paths.state_file.exists():
-            # Nothing collected yet, ever: the first page says what to do, not "no state".
-            return (HTTPStatus.OK, html_type,
-                    self.shell("/", t("tab.devices"),
-                               self.read_only_banner(t) + self.first_steps(t),
-                               t("status.never"), t=t))
         with closing(self.state()) as repo:
             subtitle = pages.summary(self.loaded, repo, now, t)
             if path == "/":

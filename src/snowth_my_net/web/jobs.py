@@ -190,7 +190,8 @@ def phrase(what: str, done: subprocess.CompletedProcess) -> tuple[str, dict] | N
                 return "job.collect_none", {"devices": stats["devices"]}
             return "job.collect", {"reachable": stats.get("reachable", "?"),
                                    "devices": stats.get("devices", "?"),
-                                   "errors": len(payload.get("errors") or [])}
+                                   "errors": max(len(payload.get("errors") or []),
+                                                 int(stats.get("failing") or 0))}
         if what == "names":
             return "job.names", {"answered": payload.get("answered", "?"),
                                  "nodes": payload.get("nodes", "?")}

@@ -121,13 +121,11 @@ def test_empty_state_explains_what_to_do(tmp_path):
     assert ("Aucun équipement" in get(site, "/")[2] or "No device" in get(site, "/")[2])
 
 
-def test_no_state_yet_is_a_service_unavailable(tmp_path):
+def test_no_state_yet_says_what_to_do(tmp_path):
     site = Site(make_loaded(tmp_path), FixedClock())
-    with pytest.raises(Exception, match="no state yet"):
-        site.respond("/nodes", {})
-    # the first page is the exception: it says what to do before the first collect
-    status, _type, body = site.respond("/", {}, lang="en")
-    assert status == 200 and b"First steps" in body
+    for path in ("/", "/nodes"):
+        status, _type, body = site.respond(path, {}, lang="en")
+        assert status == 200 and b"First steps" in body
 
 
 def test_pages_use_the_configured_language(tmp_path, monkeypatch):
@@ -242,15 +240,15 @@ def test_files_page_lists_what_exists(tmp_path):
 
 
 def test_before_the_first_collect_the_page_says_so_over_http(tmp_path):
-    """No state file yet: a browser gets 503 and the reason, not a stack trace."""
+    """No state file yet: a browser gets a page with its menu and what to do."""
     running = build(make_loaded(tmp_path), "127.0.0.1", 0, FixedClock())
     thread = threading.Thread(target=running.serve_forever, daemon=True)
     thread.start()
     try:
-        with pytest.raises(urllib.error.HTTPError) as caught:
-            urllib.request.urlopen(f"http://127.0.0.1:{running.server_address[1]}/nodes")
-        assert caught.value.code == 503
-        assert b"no state yet" in caught.value.read()
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{running.server_address[1]}/nodes") as answer:
+            body = answer.read()
+        assert b"<nav" in body and b"next-steps" in body
     finally:
         running.shutdown()
         running.server_close()

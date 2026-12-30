@@ -56,8 +56,8 @@ def cron_lines(loaded: LoadedConfig, binary: str | None = None,
     # services.at, or what the Services page set): a change in the browser needs no restart.
     lines.append(CronLine("*/30 * * * *", [*base, "services", "scan", "--scheduled"],
                           "the service scan, when its time has come (otherwise exits at once)"))
-    if cfg.names and loaded.cfg.names.probe:
-        lines.append(CronLine(cfg.names, [*base, "names", "ask"],
+    if cfg.names:              # it leaves at once while the Features page has it switched off
+        lines.append(CronLine(cfg.names, [*base, "names", "ask", "--scheduled"],
                               "ask the hosts their own names (answers are cached)"))
     for report in loaded.reports if reports is None else reports:
         if report.cfg.schedule:

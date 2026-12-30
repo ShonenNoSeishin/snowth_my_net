@@ -315,7 +315,7 @@ container's scheduler at start-up.
 |---|---|---|
 | `schedule.collect` | `*/10 * * * *` | Frequent: firewalls expire ARP entries within minutes, and the state accumulates observations between exports. `null` disables it. |
 | `schedule.export_push` | `0 11,18 * * *` | `run --no-collect` (export, then push when targets exist). |
-| `schedule.names` | none | `names ask`: ask every node its own name, answers cached. Needs `names.probe`; without it nothing is scheduled and `check` says so. |
+| `schedule.names` | none | `names ask`: ask every node its own name, answers cached. Needs `names.probe`, or the switch of the Features page; without either it does nothing and `check` says so. |
 | `schedule.timezone` | process time zone | Only used to interpret the schedule (`CRON_TZ`); every output is UTC. |
 | `schedule.health_max_age` | `auto` | Allowed age of the last successful collect for `health`; `auto` = twice the longest gap of `schedule.collect`. |
 

@@ -99,7 +99,7 @@ def refresh_probes(loaded: LoadedConfig, repo: Repo, ips: list[str], now: int,
     answer. Off unless asked for: this sends traffic to every node rather than to the devices
     being polled.
     """
-    from snowth_my_net.enrich.probe import in_networks, probe_many
+    from snowth_my_net.enrich.probe import may_ask, probe_many
 
     cfg = loaded.cfg.names
     if not cfg.probe:
@@ -108,7 +108,7 @@ def refresh_probes(loaded: LoadedConfig, repo: Repo, ips: list[str], now: int,
     for source in cfg.probe:
         fresh = set() if force else repo.probe_fresh(now, source)   # force: ask again anyway
         wanted = sorted({ip for ip in ips
-                         if ip and ip not in fresh and in_networks(ip, cfg.networks)})
+                         if ip and ip not in fresh and may_ask(loaded.cfg, ip)})
         if not wanted:
             continue
         results = asyncio.run(probe_many(source, wanted, cfg.timeout, cfg.budget))
@@ -196,7 +196,11 @@ def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
     views = ViewCache(loaded, repo, now, ptr_lookup)
     wanted = list(only or cfg.export.files)
     # The service scan adds its file to the usual ones; the others never change shape for it.
-    if only is None and cfg.services.enabled and "services" not in wanted:
+    from snowth_my_net.services import settings
+
+    # Turned on in the file or on the page, or run once by hand: what was found is exported.
+    with_services = settings.effective(loaded).enabled or bool(repo.services())
+    if only is None and with_services and "services" not in wanted:
         wanted.append("services")
     if only is None and "workloads" not in wanted and repo.workloads():
         wanted.append("workloads")           # only once an integration listed something
@@ -241,7 +245,7 @@ def export(loaded: LoadedConfig, repo: Repo, clock: Clock,
                     loaded, repo, views, devices, names, now)))
             elif name == "snapshot":
                 snapshot = build_snapshot(loaded, repo, views.get(), devices, now)
-                if cfg.services.enabled:                   # absent otherwise: same shape as before
+                if with_services:                          # absent otherwise: same shape as before
                     from snowth_my_net.services import report
 
                     snapshot.update(report.snapshot(

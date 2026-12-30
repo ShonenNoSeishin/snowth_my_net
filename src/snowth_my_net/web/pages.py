@@ -352,7 +352,7 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
     # --- nodes that stated no name when asked
     cfg = loaded.cfg.names
     if cfg.probe:
-        from snowth_my_net.enrich.probe import in_networks
+        from snowth_my_net.enrich.probe import may_ask
 
         outcomes = repo.probe_outcomes(now)
         for node in view.nodes:
@@ -360,7 +360,7 @@ def unreachable(loaded: LoadedConfig, repo: Repo, now: int, t, limit: int,
                 continue
             ip = node.current_ip.ip
             asked = outcomes.get(ip, {})
-            if not in_networks(ip, cfg.networks):
+            if not may_ask(loaded.cfg, ip):
                 tried, why, when = "", t("unreach.names.outside"), None
             elif not asked:
                 tried, why, when = "", t("unreach.names.pending"), None
@@ -462,18 +462,17 @@ CONFIDENCE_TONES = {"certain": "ok", "high": "ok", "medium": "warn", "low": "dim
 def services(loaded: LoadedConfig, repo: Repo, now: int, t, view_name: str = "",
              category: str = "", limit: int = 2000, address: str = "") -> Table:
     """Every service found on the hosts: what it is, how sure, and since when."""
-    from snowth_my_net.services import report
+    from snowth_my_net.services import report, settings
 
     devices, names = exported_devices(loaded, repo, now)
     view = build_view(loaded, repo, now)
     found = [r for r in report.rows(loaded, repo, view, devices, names, now)
-             if not address or r.address == address]
+             if (not address or r.address == address)
+             and (not category or r.category == category)]
     counts = {"named": sum(1 for r in found if r.rule and r.current),
               "unclaimed": sum(1 for r in found if not r.rule and r.current),
               "gone": sum(1 for r in found if not r.current)}
     def shown(r) -> bool:
-        if category and r.category != category:
-            return False
         if view_name == "gone":
             return not r.current
         if view_name == "named":
@@ -510,7 +509,7 @@ def services(loaded: LoadedConfig, repo: Repo, now: int, t, view_name: str = "",
               not view_name)]
     views += [(t(f"svc.view.{name}", count=counts[name]), f"/services?view={name}{suffix}",
                view_name == name) for name in SERVICE_VIEWS]
-    empty = t("svc.off") if not loaded.cfg.services.enabled and not found else t("svc.none")
+    empty = t("svc.off") if not settings.effective(loaded).enabled and not found else t("svc.none")
     note = t("svc.category_note", category=t(f"svc.cat.{category}", default=category)) \
         if category else ""
     if address:

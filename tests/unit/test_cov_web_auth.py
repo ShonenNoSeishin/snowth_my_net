@@ -740,3 +740,25 @@ def test_a_weaker_hash_is_made_again_at_the_next_sign_in(tmp_path, monkeypatch):
     assert site.sessions.user_of(token) == "alice"
     checked.clear()
     assert site.sign_in(mallory, "192.0.2.2")[0] == 401 and len(checked) == 1
+
+
+def test_before_the_first_collect_every_page_says_what_to_do(tmp_path):
+    loaded = guarded_config(tmp_path)
+    loaded.paths.state_file.unlink(missing_ok=True)
+    site = Site(loaded, FixedClock())
+    token = site.sessions.open("alice", site.binding_of("alice"))
+    from snowth_my_net.web.server import NEEDS_STATE, POST_ONLY
+
+    for path in sorted(NEEDS_STATE):
+        status, kind, body = site.respond(path, {}, token)
+        assert status == 200 and kind.startswith("text/html") and b"next-steps" in body, path
+    for path, page in POST_ONLY.items():
+        assert site.respond(path, {}, token)[:2] == (303, page)
+
+
+def test_the_language_links_keep_the_view(tmp_path):
+    build_state(tmp_path).conn.close()
+    site = Site(make_loaded(tmp_path), FixedClock())
+    page = site.respond("/nodes", {"local": ["1"], "switch": ['a"b&c']})[2].decode()
+    assert 'href="?local=1&amp;switch=a%22b%26c&amp;lang=fr"' in page
+    assert 'href="?lang=fr"' in site.respond("/links", {})[2].decode()

@@ -149,6 +149,12 @@ async def ask_llmnr(ip: str, timeout: float = 2.0) -> Answer:
 ASKERS = {"netbios": ask_netbios, "llmnr": ask_llmnr, "mdns": ask_mdns}
 
 
+def may_ask(cfg, ip: str) -> bool:
+    """Inside ``names.networks``, and never an address ``discovery.exclude`` spares."""
+    return in_networks(ip, cfg.names.networks) and not (
+        cfg.discovery.exclude and in_networks(ip, cfg.discovery.exclude))
+
+
 def in_networks(ip: str, networks) -> bool:
     """Empty list: anywhere. Otherwise only there — a question asked where it cannot be
     answered costs the whole timeout and teaches nothing."""

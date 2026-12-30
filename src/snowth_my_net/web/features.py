@@ -136,7 +136,7 @@ def act(site, form: dict, user: str, t) -> tuple[int, str, bytes]:
                 if on and _unavailable(site, name, t):
                     raise features.FeatureError("unknown")
                 if name == "services":
-                    _switch_services(loaded, on)
+                    service_settings.switch(loaded, on)
                 else:
                     features.switch(loaded, name, on)
                 said = t("feat.done.on" if on else "feat.done.off", name=t(f"feat.{name}"))
@@ -159,9 +159,3 @@ def _waiting(loaded) -> list[str]:
     return [c.name for c in loaded.cfg.credentials
             if c.name in loaded.credential_limits
             or (c.scope and not credential_store.within(allowed, c.scope))]
-
-
-def _switch_services(loaded, on: bool) -> None:
-    now = service_settings.effective(loaded)
-    intensity = now.intensity if now.intensity in service_settings.INTENSITIES else "normal"
-    service_settings.save(loaded, "daily" if on else "off", now.at, now.weekday, intensity)

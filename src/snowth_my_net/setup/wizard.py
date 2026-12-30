@@ -75,8 +75,9 @@ class Wizard:
 
     # ----------------------------------------------------------------- pages
 
-    def page(self, t, title: str, body: str) -> bytes:
-        langs = "".join(f'<a class="lang{" on" if code == t.lang else ""}" href="/?lang={code}">'
+    def page(self, t, title: str, body: str, here: str = "/") -> bytes:
+        langs = "".join(f'<a class="lang{" on" if code == t.lang else ""}" '
+                        f'href="{here}?lang={code}">'
                         f"{code.upper()}</a>" for code in ("fr", "en"))
         footer = t("portable.title" if self.mode == "portable" else "setup.footer")
         return f"""<!doctype html>
@@ -263,7 +264,7 @@ class Wizard:
                                                              else "setup.submit"))}</button></p>
 </form>
 """
-        return self.page(t, t("portable.new" if portable else "setup.title"), body)
+        return self.page(t, t("portable.new" if portable else "setup.title"), body, action)
 
     def done_page(self, t, written: list[str]) -> bytes:
         items = "".join(f"<li><code>{esc(path)}</code></li>" for path in written)
@@ -314,6 +315,8 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return False
 
+    pages: tuple[str, ...] = ("/",)
+
     def do_GET(self) -> None:               # name imposed by BaseHTTPRequestHandler
         self.wizard.last_seen = time.monotonic()
         if self.refuse_foreign():
@@ -328,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
             data = resources.files(package).joinpath(name).read_bytes()
             self.answer(HTTPStatus.OK, data, kind)
             return
-        if parsed.path != "/":
+        if parsed.path not in self.pages:
             self.answer(HTTPStatus.NOT_FOUND, b"not found\n", "text/plain")
             return
         query = parse_qs(parsed.query)
@@ -348,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
                                          f'<p>{esc(t("setup.forbidden"))}</p>'))
             return
         if lang in ("fr", "en"):
-            self.answer(HTTPStatus.SEE_OTHER, b"", "text/plain", location="/",
+            self.answer(HTTPStatus.SEE_OTHER, b"", "text/plain", location=parsed.path,
                         cookies=[f"{LANG_COOKIE}={lang}; Path=/; SameSite=Strict"])
             return
         if self.wizard.written is not None:

@@ -332,6 +332,7 @@ class Mission:
         for path in (self.loaded.paths.state_dir, self.loaded.paths.output_dir):
             if not path.resolve().is_relative_to(inside):
                 raise MissionError(f"{path} is outside the mission's folder")
+        self._abort_runs()                       # what a crash cut short does not run any more
         self.server = build(self.loaded, "127.0.0.1", 0)
         self.server.site.portable = self
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -355,6 +356,7 @@ class Mission:
         expression = parse_cron(self.loaded.cfg.schedule.collect or "*/10 * * * *")
         last_minute = None
         first = True
+        asked = False                            # the scan's half hour came, no job was free yet
         while not self._over.wait(TICK):
             if self._paused:
                 continue
@@ -365,7 +367,9 @@ class Mission:
                     if "collect" not in self.loaded.paused:
                         self.server.site.jobs.start("collect", "schedule")
                     first = False
-                elif minute != last_minute and minute.minute % 30 == 0:
+                asked = asked or (minute != last_minute and minute.minute % 30 == 0)
+                if asked and self.server.site.jobs.current is None:
+                    asked = False
                     self._scan_if_due(now)
                 last_minute = minute
                 if time.time() - self.saved_at >= SAVE_EVERY and self.changed():
@@ -381,13 +385,27 @@ class Mission:
             return
         conn = open_db(self.loaded.paths.state_file, readonly=True)
         try:
-            row = conn.execute("SELECT MAX(started_at) FROM runs WHERE command = 'services'"
+            row = conn.execute("SELECT MAX(started_at) FROM runs WHERE command = 'services' "
+                               "AND status IS NOT 'aborted'"
                                ).fetchone()
         finally:
             conn.close()
         last = datetime.fromtimestamp(row[0]).astimezone() if row and row[0] else None
         if settings.is_due(settings.effective(self.loaded), now, last):
             self.server.site.jobs.start("services", "schedule")
+
+    def _stop_jobs(self) -> None:
+        """End what runs, and say so: nothing else would ever write that it ended."""
+        self.server.site.jobs.stop()
+        self._abort_runs()
+
+    def _abort_runs(self) -> None:
+        path = self.workdir / "state" / "state.sqlite"
+        if path.exists():
+            with contextlib.suppress(sqlite3.Error), contextlib.closing(
+                    sqlite3.connect(path, timeout=5)) as conn, conn:
+                conn.execute("UPDATE runs SET finished_at = ?, status = 'aborted' "
+                             "WHERE finished_at IS NULL", (int(time.time()),))
 
     # ----------------------------------------------------------------- saving
 
@@ -442,7 +460,7 @@ class Mission:
         """Write every file now, and one zip of them in ``exports/``, read back before it is
         said to be there."""
         jobs = self.server.site.jobs
-        jobs.stop()                              # one at a time: an unfinished scan ends here
+        self._stop_jobs()                        # one at a time: an unfinished scan ends here
         began = time.time() - 1
         job = jobs.start("export", ACCOUNT)
         deadline = time.monotonic() + EXPORT_TIMEOUT
@@ -487,7 +505,7 @@ class Mission:
             self._paused = True
             try:
                 if self.server is not None:
-                    self.server.site.jobs.stop()
+                    self._stop_jobs()
                 self.save()
             except BaseException:
                 self._paused = False
