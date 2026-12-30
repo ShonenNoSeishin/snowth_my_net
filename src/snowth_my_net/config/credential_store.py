@@ -197,14 +197,17 @@ def save(loaded, new: bool, name: str, version: str, scope: str, secrets: dict[s
         if version == "3" and len(value) < 8:
             raise CredentialError("short")
         written[field] = value
+    # A key that no longer serves is forgotten: turned on again, it is typed again.
+    used = needed(CredentialCfg(name, version, auth_protocol=auth_protocol or None,
+                                priv_protocol=priv_protocol or None))
+    written = {field: value for field, value in written.items() if field in used}
     item = {"name": name, "version": version, "scope": networks,
-            "own": sorted(own | set(written))}
+            "own": sorted((own | set(written)) & set(used))}
     if version == "3":
         item |= {"username": username, "auth_protocol": auth_protocol,
                  "priv_protocol": priv_protocol}
     # Everything is checked on paper first: a refused form changes no file.
-    for field in needed(CredentialCfg(name, version, auth_protocol=auth_protocol or None,
-                                      priv_protocol=priv_protocol or None)):
+    for field in used:
         kept = base.get(name)
         there = field in item["own"] or (kept is not None and kept.version == version and (
             getattr(kept, f"{field}_file") or getattr(kept, f"{field}_env")))
@@ -214,7 +217,7 @@ def save(loaded, new: bool, name: str, version: str, scope: str, secrets: dict[s
         raise CredentialError("protocol")
     # Sending a secret to more addresses takes knowing it: a session left open is not enough.
     now = next((c for c in loaded.cfg.credentials if c.name == name), None)
-    kept_secret = now is not None and set(needed(now)) - set(written)
+    kept_secret = now is not None and set(used) - set(written)
     asked = [ipaddress.ip_network(n) for n in networks]
     if kept_secret and now.version == version and not within(asked, now.scope) and not (
             not asked and set(now.scope) == {n for n in loaded.cfg.discovery.allowed if n}):

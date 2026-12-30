@@ -105,6 +105,18 @@ def test_a_secret_goes_no_further_without_being_typed_again(tmp_path):
     assert [str(n) for n in values(loaded)["office"].cfg.scope] == ["10.0.0.0/8"]
 
 
+def test_turning_authentication_off_and_on_does_not_carry_the_key_further(tmp_path):
+    loaded = managed(tmp_path).loaded
+    keys = {"auth_key": "auth-key-1", "priv_key": "priv-key-1"}
+    store.save(loaded, True, "v3", "3", "192.0.2.0/25", keys, "reader", "sha256", "aes128")
+    store.save(loaded, False, "v3", "3", "192.0.2.0/25", {}, "reader", "", "")
+    assert not list((loaded.paths.state_dir / store.SECRETS_DIR).iterdir())
+    store.save(loaded, False, "v3", "3", "10.0.0.0/8", {}, "reader", "", "")    # no secret in it
+    for scope in ("10.0.0.0/8", "192.0.2.0/25"):
+        with pytest.raises(store.CredentialError, match="missing"):
+            store.save(loaded, False, "v3", "3", scope, {}, "reader", "sha256", "")
+
+
 def test_no_range_means_every_allowed_one_neighbours_included(tmp_path):
     import ipaddress
 
