@@ -1218,6 +1218,107 @@ WEB = {
     "mission.failed": (
         "That failed, nothing was erased: {reason}",
         "Échec, rien n'a été effacé : {reason}"),
+    "cred.title": (
+        "SNMP credentials",
+        "Identifiants SNMP"),
+    "cred.help": (
+        "Tried in this order on each device. What you type is kept in a private file on the"
+        " server and never shown again; a change applies from the next collect, without a "
+        "restart.",
+        "Essayés dans cet ordre sur chaque équipement. Ce que vous tapez est gardé dans un "
+        "fichier privé du serveur et n'est plus jamais affiché ; un changement s'applique "
+        "dès la collecte suivante, sans redémarrage."),
+    "cred.everywhere": (
+        "every allowed range",
+        "toutes les plages autorisées"),
+    "cred.origin_configuration": (
+        "from the configuration",
+        "depuis la configuration"),
+    "cred.origin_interface": (
+        "made here",
+        "créé ici"),
+    "cred.origin_changed": (
+        "changed here",
+        "modifié ici"),
+    "cred.change": (
+        "Change",
+        "Modifier"),
+    "cred.add": (
+        "Add a credential",
+        "Ajouter un identifiant"),
+    "cred.unchanged": (
+        "unchanged if empty",
+        "inchangé si vide"),
+    "cred.try": (
+        "collect right away",
+        "collecter aussitôt"),
+    "cred.save": (
+        "Save",
+        "Enregistrer"),
+    "cred.remove": (
+        "Remove",
+        "Supprimer"),
+    "cred.remove_confirm": (
+        "Remove the credential {name}?",
+        "Supprimer l'identifiant {name} ?"),
+    "cred.back": (
+        "Back to the configuration",
+        "Revenir à la configuration"),
+    "cred.back_confirm": (
+        "Forget what was changed here, and use {name} as the configuration says?",
+        "Oublier ce qui a été modifié ici, et reprendre {name} comme dans la configuration "
+        "?"),
+    "cred.saved": (
+        "Credential {name} saved.",
+        "Identifiant {name} enregistré."),
+    "cred.removed": (
+        "Credential {name}: what was set here is forgotten.",
+        "Identifiant {name} : ce qui avait été réglé ici est oublié."),
+    "cred.err.name": (
+        "Name: 1 to 32 letters, digits, . _ - (starting with a letter or a digit).",
+        "Nom : 1 à 32 lettres, chiffres, . _ - (en commençant par une lettre ou un "
+        "chiffre)."),
+    "cred.err.exists": (
+        "A credential named {name} exists already.",
+        "Un identifiant nommé {name} existe déjà."),
+    "cred.err.unknown": (
+        "No credential named {name} was set here.",
+        "Aucun identifiant nommé {name} n'a été réglé ici."),
+    "cred.err.used": (
+        "{name} is chosen by name for {count} address(es): change those first.",
+        "{name} est choisi pour {count} adresse(s) : changez-les d'abord."),
+    "cred.err.many": (
+        "{max} credentials at most.",
+        "{max} identifiants au plus."),
+    "cred.err.network": (
+        "'{item}' is not a range such as 192.0.2.0/24.",
+        "« {item} » n'est pas une plage comme 192.0.2.0/24."),
+    "cred.err.scope": (
+        "A range cannot be read.",
+        "Une plage est illisible."),
+    "cred.err.username": (
+        "SNMPv3 needs a user (64 characters at most).",
+        "SNMPv3 demande un utilisateur (64 caractères au plus)."),
+    "cred.err.priv": (
+        "Encryption needs authentication.",
+        "Le chiffrement demande l'authentification."),
+    "cred.err.protocol": (
+        "Unknown version or protocol.",
+        "Version ou protocole inconnu."),
+    "cred.err.secret": (
+        "A community or a key is printable text, 255 characters at most, with no space "
+        "around it.",
+        "Une communauté ou une clé est un texte imprimable, de 255 caractères au plus, sans"
+        " espace autour."),
+    "cred.err.short": (
+        "SNMPv3 keys have at least 8 characters.",
+        "Les clés SNMPv3 font au moins 8 caractères."),
+    "cred.err.missing": (
+        "{field}: required.",
+        "{field} : obligatoire."),
+    "cred.err.invalid": (
+        "This credential is not complete: {reason}",
+        "Cet identifiant n'est pas complet : {reason}"),
     "web.role.viewer": ("viewer", "lecteur"),
     "web.role.operator": ("operator", "opérateur"),
     "web.role.admin": ("admin", "admin"),
@@ -1738,10 +1839,8 @@ WEB = {
     "web.snmp.any": ("whichever answers", "celui qui répond"),
     "web.snmp.save": ("Apply", "Appliquer"),
     "web.snmp.credentials_from": (
-        "Credentials come from the configuration file ({count} declared); this page can choose "
-        "one for an address, never create one or show its value.",
-        "Les identifiants viennent du fichier de configuration ({count} déclarés) ; cette page "
-        "peut en choisir un pour une adresse, jamais en créer un ni afficher sa valeur."),
+        "{count} credential(s) known: they are made and changed further down this page.",
+        "{count} identifiant(s) connus : ils se créent et se modifient plus bas dans cette page."),
     "col.address": ("ADDRESS", "ADRESSE"),
     "col.origin": ("ORIGIN", "ORIGINE"),
     "col.credential": ("CREDENTIAL", "IDENTIFIANT"),

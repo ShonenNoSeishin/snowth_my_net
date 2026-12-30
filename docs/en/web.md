@@ -183,9 +183,15 @@ so an audit sees them without waiting for the schedule. Removing an address, and
 MAC and ARP memory, ask for a confirmation first.
 
 **A community is never shown here**, and never leaves its file: the state holds the *name* of a
-credential, never its value, and this page reads nothing else. Credentials themselves are
-declared in the configuration file, with their secrets in `secrets/`; this page can choose one
-for an address, never create one.
+credential, never its value, and this page never sends one back.
+
+**SNMP credentials**, further down, lists them and makes or changes one: a v2c community, or a
+v3 user with its keys, and the ranges it is for. A field left empty keeps the secret there is.
+The change applies from the next collect, without a restart. The configuration file is not
+touched: what is set here is kept in the state directory (`snmp_credentials.json`, and one file
+of mode 600 per secret in `snmp_secrets/`) and wins over the credential of the same name in the
+configuration, until **Back to the configuration**. A credential that addresses are tied to by
+name cannot be removed. With `web.actions: false`, only the configuration file counts.
 
 `web.actions: false` removes this tab as well as the buttons below.
 

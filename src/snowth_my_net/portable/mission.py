@@ -25,6 +25,7 @@ from pathlib import Path
 
 import yaml
 
+from snowth_my_net.config import credential_store
 from snowth_my_net.config.loader import LoadedConfig, load_config, parse_config_text
 from snowth_my_net.config.validate import ConfigError
 from snowth_my_net.export.atomic import atomic_write
@@ -50,7 +51,8 @@ VARIABLE = re.compile(r"SNOWTH_MISSION_[0-9]{1,4}")
 # who gets in), nor the exported files (made again by the next export).
 STATE_FILES = tuple(f"state/{name}" for name in (
     "state.sqlite", "node_names.json", "services_settings.json", "services_cursor.json",
-    "weak_communities.json", "integrations_status.json", "oui.tsv.gz"))
+    "weak_communities.json", "integrations_status.json", "oui.tsv.gz",
+    credential_store.STORE_NAME))
 LEFT_OUT = re.compile(r"(-wal|-shm|\.lock)$|^web_sessions\.json$|^\..*\.tmp-|^state\.sqlite$")
 
 
@@ -186,8 +188,15 @@ def accept(files: dict[str, bytes]) -> dict[str, bytes]:
     except (KeyError, TypeError, AttributeError, ValueError, yaml.YAMLError, ConfigError) as exc:
         raise MissionError(f"its configuration cannot be read ({type(exc).__name__})") from None
     return {**{name: files[name] for name in STATE_FILES if name in files},
+            **{name: data for name, data in files.items() if _is_snmp_secret(name)},
             **_integrations(files), "secrets.json": files["secrets.json"],
             "config.yml": yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode()}
+
+
+def _is_snmp_secret(name: str) -> bool:
+    folder, _, file = name.rpartition("/")
+    return folder == f"state/{credential_store.SECRETS_DIR}" and bool(
+        credential_store.SECRET_FILE.fullmatch(file))
 
 
 def _integrations(files: dict[str, bytes]) -> dict[str, bytes]:

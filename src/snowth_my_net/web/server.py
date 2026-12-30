@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from snowth_my_net import __version__
 from snowth_my_net.clock import Clock, local_time, local_zone
+from snowth_my_net.config import credential_store
 from snowth_my_net.config.loader import LoadedConfig
 from snowth_my_net.config.manual import ManualError, normalize_address
 from snowth_my_net.config.schema import LOOPBACK, WEB_ROLES
@@ -1040,6 +1041,7 @@ class Site:
 
     def snmp_page(self, t=None, message: str = "", tone: str = "") -> bytes:
         t = t or self.t
+        credential_store.apply(self.loaded)          # another process may have changed them
         names = snmp.credential_names(self.loaded)
         with closing(self.state()) as repo:
             rows = snmp.connections(self.loaded, repo)
@@ -1094,6 +1096,7 @@ class Site:
                 f'<button type="submit">{esc(t("web.snmp.remove"))}</button></form></td></tr>')
         body.append(f'<div class="wrap short"><table class="plain"><thead><tr>{head}</tr></thead>'
                     f'<tbody>{"".join(lines)}</tbody></table></div>')
+        body.append(snmp.credentials_section(self.loaded, t))
         body.append(
             f'<details class="danger"><summary>{esc(t("web.snmp.forget"))}</summary>'
             f'<p class="note">{esc(t("web.snmp.forget_why"))}</p>'
@@ -1324,6 +1327,8 @@ class Site:
             return HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found\n"
         if what == "add":
             return self.add_targets(address, bool(form.get("collect")), user, t)
+        if what in ("cred-save", "cred-remove"):
+            return self.change_credential(what, form, user, t)
         if what in ("test", "credential", "remove"):
             try:
                 snmp.expand_addresses(address, t)        # an IP, refused in the reader's words
@@ -1368,6 +1373,40 @@ class Site:
         except LockBusy:
             return self._snmp_answer(t, t("web.do.busy"), "failed")
         log.info("snmp: %s %s by %s", what, address, user or "an anonymous reader")
+        return self._snmp_answer(t, said)
+
+    def change_credential(self, what: str, form: dict, user: str, t) -> tuple[int, str, bytes]:
+        """POST /snmp do=cred-save or cred-remove: a credential made, changed or forgotten."""
+        def value(key: str) -> str:
+            return (form.get(key) or [""])[0]
+
+        name = value("name").strip()
+        try:
+            with self.writing:
+                if what == "cred-remove":
+                    if credential_store.origin(self.loaded, name) == "interface":
+                        with closing(self.state()) as repo:
+                            tied = snmp.users_of(self.loaded, repo, name)
+                        if tied:
+                            raise credential_store.CredentialError("used", name=name, count=tied)
+                    if not credential_store.remove(self.loaded, name):
+                        raise credential_store.CredentialError("unknown", name=name[:32])
+                    log.info("SNMP credential %r removed by %r", name, user or "?")
+                    return self._snmp_answer(t, t("cred.removed", name=name))
+                cred = credential_store.save(
+                    self.loaded, bool(form.get("new")), name, value("version"), value("scope"),
+                    {f: value(f) for f in ("community", "auth_key", "priv_key")},
+                    value("username").strip(), value("auth_protocol"), value("priv_protocol"))
+        except credential_store.CredentialError as exc:
+            values = dict(exc.values)
+            if "field" in values:
+                values["field"] = t(f"setup.cred.{values['field']}")
+            return self._snmp_answer(t, t(f"cred.err.{exc.key}", **values), "failed")
+        log.info("SNMP credential %r (v%s) set by %r", cred.name, cred.version, user or "?")
+        said = t("cred.saved", name=cred.name)
+        if form.get("collect"):
+            said += " " + (t("web.snmp.collecting") if self.jobs.start("collect", user)
+                           else t("web.do.busy"))
         return self._snmp_answer(t, said)
 
     def add_targets(self, text: str, collect: bool, user: str, t) -> tuple[int, str, bytes]:

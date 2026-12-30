@@ -188,9 +188,16 @@ démarre tout de suite : un audit les voit sans attendre la planification. Retir
 vider la mémoire MAC et ARP, demandent d'abord une confirmation.
 
 **Une communauté n'est jamais affichée ici**, et ne quitte jamais son fichier : l'état garde le
-*nom* d'un identifiant, jamais sa valeur, et cette page ne lit rien d'autre. Les identifiants
-eux-mêmes se déclarent dans le fichier de configuration, avec leurs secrets dans `secrets/` ;
-cette page peut en choisir un pour une adresse, jamais en créer un.
+*nom* d'un identifiant, jamais sa valeur, et cette page n'en renvoie jamais une.
+
+**Identifiants SNMP**, plus bas, les liste et permet d'en créer ou d'en modifier un : une
+communauté v2c, ou un utilisateur v3 avec ses clés, et les plages concernées. Un champ laissé
+vide garde le secret en place. Le changement s'applique dès la collecte suivante, sans
+redémarrage. Le fichier de configuration n'est pas touché : ce qui est réglé ici est gardé dans
+le dossier d'état (`snmp_credentials.json`, et un fichier en mode 600 par secret dans
+`snmp_secrets/`) et l'emporte sur l'identifiant du même nom de la configuration, jusqu'à
+**Revenir à la configuration**. Un identifiant choisi par son nom pour des adresses ne peut pas
+être supprimé. Avec `web.actions: false`, seul le fichier de configuration compte.
 
 `web.actions: false` retire cet onglet comme les boutons plus bas.
 

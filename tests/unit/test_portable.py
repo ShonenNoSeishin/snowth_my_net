@@ -270,6 +270,23 @@ def test_a_mission_opens_with_its_integrations_off_and_no_account_but_ours(tmp_p
         mission.close()
 
 
+def test_a_credential_made_in_a_mission_comes_back_with_it(tmp_path):
+    from snowth_my_net.config import credential_store
+
+    mission = make(tmp_path)
+    mission.start()
+    credential_store.save(mission.loaded, True, "added", "2c", "", {"community": "typed-later"})
+    mission.close()
+    assert not holds(tmp_path, "typed-later")
+    again = missions.Mission.open(tmp_path, "Site 42", PASSWORD)
+    try:
+        again.start()
+        found = {c.name: c for c in again.loaded.resolve_credentials()[0]}
+        assert found["added"].community.reveal() == "typed-later"
+    finally:
+        again.close()
+
+
 def test_what_this_program_decides_is_not_read_from_the_file(tmp_path):
     import yaml
 

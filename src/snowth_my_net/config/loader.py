@@ -72,6 +72,7 @@ class LoadedConfig:
     exporters: list = field(default_factory=list)        # (extension, PythonExporter)
     drivers: list = field(default_factory=list)          # drivers of Python extensions
     python: list = field(default_factory=list)           # LoadedPython
+    base_credentials: list | None = None                 # cfg.credentials before the interface's
 
     def resolve_credentials(self) -> tuple[list[ResolvedCredential], list[str]]:
         """Read every SNMP secret. Raises :class:`ConfigError` listing all unreadable ones."""
@@ -186,4 +187,7 @@ def load_config(
                if d.driver not in (None, "auto", "none") and d.driver not in known]
     if unknown:
         raise ConfigError(unknown)
+    from snowth_my_net.config import credential_store
+
+    credential_store.apply(loaded)
     return loaded

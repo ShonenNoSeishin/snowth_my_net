@@ -714,3 +714,11 @@ form.mission-act button.danger { background: var(--bad); border-color: var(--bad
   padding: 16px 20px; margin: 0 0 16px; max-width: 760px; }
 .mission-card h2 { margin: 0 0 6px; font-size: 16px; }
 .mission-card.end { border-left: 3px solid var(--bad); }
+
+/* The SNMP credentials: one line each, their form folded under it. */
+.credentials { margin: 22px 0; }
+.credentials > .note { margin: 0 0 8px; }
+.credentials li details { flex-basis: 100%; }
+.credentials li summary { cursor: pointer; color: var(--accent); font-size: 12.5px; }
+.cred-form .v2c, .cred-form .v3 { display: contents; }
+.cred-form [hidden] { display: none; }

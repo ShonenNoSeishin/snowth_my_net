@@ -302,3 +302,16 @@ document.addEventListener("keydown", function (event) {
   every.addEventListener("change", sync);
   sync();
 })();
+
+// The form of an SNMP credential: only the fields of its version.
+(function () {
+  document.querySelectorAll("form.cred-form").forEach(function (form) {
+    var version = form.querySelector("[data-version]");
+    function sync() {
+      form.querySelector(".v2c").hidden = version.value !== "2c";
+      form.querySelector(".v3").hidden = version.value !== "3";
+    }
+    version.addEventListener("change", sync);
+    sync();
+  });
+})();

@@ -10,21 +10,24 @@ Two rules, both from the person this was built for:
   tool talks to.
 
 What can be changed here is what the terminal interface already changes: the addresses to poll,
-and the per-address settings the state holds. Credentials themselves are declared in the
-configuration file, with their secrets in files — this page cannot create one, on purpose.
+and the per-address settings the state holds; and the credentials themselves, which an admin
+makes or changes here without a restart (``config.credential_store``). What is typed is kept in
+a private file and never sent back in a page.
 """
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass
 
+from snowth_my_net.config import credential_store
 from snowth_my_net.config.effective import settings_for
 from snowth_my_net.config.loader import LoadedConfig
 from snowth_my_net.config.manual import ManualError, normalize_address
 from snowth_my_net.snmp.target import split_host_port
 from snowth_my_net.state.repo import Repo
 
-ACTIONS = ("add", "remove", "credential", "test", "forget", "audit")
+ACTIONS = ("add", "remove", "credential", "test", "forget", "audit", "cred-save", "cred-remove")
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,87 @@ def connections(loaded: LoadedConfig, repo: Repo) -> list[Connection]:
 def credential_names(loaded: LoadedConfig) -> list[str]:
     """The names a reader may choose from — never a value, never a secret."""
     return [credential.name for credential in loaded.cfg.credentials]
+
+
+def users_of(loaded: LoadedConfig, repo: Repo, name: str) -> int:
+    """How many addresses are tied to this credential by name."""
+    pinned = {host for host, values in repo.manual_settings().items()
+              if values.get("credential") == name}
+    return len(pinned) + sum(1 for d in loaded.cfg.devices if d.credential == name)
+
+
+def _esc(value: object) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def credentials_section(loaded: LoadedConfig, t) -> str:
+    """The credentials, one line each, and the form that makes one. No value, ever."""
+    lines = []
+    for cred in loaded.cfg.credentials:
+        origin = credential_store.origin(loaded, cred.name)
+        where = ", ".join(map(str, cred.scope)) or t("cred.everywhere")
+        kind = "SNMP v2c" if cred.version == "2c" else f"SNMP v3 · {cred.username}"
+        editable = credential_store.NAME.fullmatch(cred.name)
+        change = (f'<details><summary>{_esc(t("cred.change"))}</summary>'
+                  f"{credential_form(t, cred)}</details>" if editable else "")
+        remove = ""
+        if origin != "configuration":
+            back = origin == "changed"
+            remove = (f'<form class="inline" method="post" action="/snmp" data-confirm="'
+                      f'{_esc(t("cred.back_confirm" if back else "cred.remove_confirm", name=cred.name))}">'  # noqa: E501
+                      f'<input type="hidden" name="do" value="cred-remove">'
+                      f'<input type="hidden" name="name" value="{_esc(cred.name)}">'
+                      f'<button type="submit">{_esc(t("cred.back" if back else "cred.remove"))}'
+                      f"</button></form>")
+        lines.append(f'<li class="integration"><span class="what"><b>{_esc(cred.name)}</b> '
+                     f'{_esc(kind)}</span><span class="said">{_esc(where)}</span>'
+                     f'<span class="badges">{_esc(t("cred.origin_" + origin))}</span>'
+                     f"{remove}{change}</li>")
+    return (f'<section class="credentials"><h2>{_esc(t("cred.title"))}</h2>'
+            f'<p class="note">{_esc(t("cred.help"))}</p>'
+            f'<ul class="integrations">{"".join(lines)}</ul>'
+            f'<details class="wl-adder"><summary>{_esc(t("cred.add"))}</summary>'
+            f"{credential_form(t, None)}</details></section>")
+
+
+def credential_form(t, cred) -> str:
+    def options(values: tuple, chosen: str) -> str:
+        return "".join(f'<option value="{v}"{" selected" if v == chosen else ""}>'
+                       f'{_esc(v.upper() or t("setup.cred.none"))}</option>' for v in values)
+
+    def field(name: str, label: str, value: str = "", secret: bool = False,
+              more: str = "") -> str:
+        blank = f' placeholder="{_esc(t("cred.unchanged"))}"' if secret and cred else ""
+        return (f'<label>{_esc(t(label))} <input name="{name}" value="{_esc(value)}" '
+                f'type="{"password" if secret else "text"}" autocomplete="off"{blank}{more}>'
+                "</label>")
+
+    version = cred.version if cred else "2c"
+    who = (f'<input type="hidden" name="name" value="{_esc(cred.name)}">' if cred else
+           '<input type="hidden" name="new" value="1">'
+           + field("name", "setup.cred.name", more=' required maxlength="32"'))
+    return (
+        f'<form class="wl-add cred-form" method="post" action="/snmp">'
+        f'<input type="hidden" name="do" value="cred-save">{who}'
+        f'<label>{_esc(t("setup.cred.version"))} <select name="version" data-version>'
+        f'<option value="2c"{" selected" if version == "2c" else ""}>SNMP v2c</option>'
+        f'<option value="3"{" selected" if version == "3" else ""}>SNMP v3</option></select>'
+        f'</label><span class="v2c">{field("community", "setup.cred.community", secret=True)}'
+        f'</span><span class="v3">'
+        f'{field("username", "setup.cred.username", (cred.username or "") if cred else "")}'
+        f'<label>{_esc(t("setup.cred.auth"))} <select name="auth_protocol">'
+        + options(("", *credential_store.AUTH_PROTOCOLS),
+                  (cred.auth_protocol or "") if cred and version == "3" else "sha256")
+        + f'</select></label>{field("auth_key", "setup.cred.auth_key", secret=True)}'
+        f'<label>{_esc(t("setup.cred.priv"))} <select name="priv_protocol">'
+        + options(("", *credential_store.PRIV_PROTOCOLS),
+                  (cred.priv_protocol or "") if cred and version == "3" else "aes128")
+        + f'</select></label>{field("priv_key", "setup.cred.priv_key", secret=True)}</span>'
+        + field("scope", "setup.cred.scope",
+                ", ".join(map(str, cred.scope)) if cred else "", more=' size="28"')
+        + f'<label class="check"><input type="checkbox" name="collect" value="1" checked> '
+        f'{_esc(t("cred.try"))}</label>'
+        f'<button type="submit" class="primary">{_esc(t("cred.save"))}</button></form>')
 
 
 MAX_ADDED = 256                     # one form at a time: a /24, or a list of that many
