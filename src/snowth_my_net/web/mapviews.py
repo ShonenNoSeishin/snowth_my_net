@@ -54,6 +54,9 @@ def _useful(network) -> bool:
             and 0 < network.prefixlen < network.max_prefixlen)
 
 
+MAX_NETWORKS = 200                       # boxes one drawing can still be read with
+
+
 def _networks(loaded: LoadedConfig, repo: Repo, now: int, t) -> View:
     devices, names = exported_devices(loaded, repo, now)
     view = build_view(loaded, repo, now)
@@ -74,7 +77,9 @@ def _networks(loaded: LoadedConfig, repo: Repo, now: int, t) -> View:
         if network is not None and _useful(network):
             port = view.port_name(row["device_id"], row["ifindex"]) if row["ifindex"] else ""
             routes[network].append(f"{names[row['device_id']]} {port}".strip())
-    known = sorted(routes, key=lambda n: -n.prefixlen)
+    lengths: dict[int, list[int]] = defaultdict(list)       # IP version -> prefixes, longest first
+    for version, length in sorted({(n.version, n.prefixlen) for n in routes}, reverse=True):
+        lengths[version].append(length)
     boxes: dict = {}
     cards: dict[str, Card] = {}
 
@@ -85,7 +90,8 @@ def _networks(loaded: LoadedConfig, repo: Repo, now: int, t) -> View:
             return
         if str(ip) in cards or ip.is_loopback or ip.is_link_local:
             return
-        network = next((n for n in known if n.version == ip.version and ip in n), None)
+        network = next((n for n in (ip_network((ip, length), strict=False)
+                                    for length in lengths[ip.version]) if n in routes), None)
         assumed = network is None
         if assumed:
             if ip.version == 6:               # nobody told its prefix: a guess would be wrong
@@ -122,15 +128,21 @@ def _networks(loaded: LoadedConfig, repo: Repo, now: int, t) -> View:
         card = cards.get(address)
         if card is not None and card.id not in by_device[device_id]:
             by_device[device_id].append(card.id)
-    home = {c.id: b.id for b in boxes.values() for c in b.cards}
+    # A router may tell thousands of networks: the fullest are drawn, the others counted.
+    drawn = sorted(boxes.values(), key=lambda b: -len(b.cards))[:MAX_NETWORKS]
+    home = {c.id: b.id for b in drawn for c in b.cards}
     for device_id, found in by_device.items():
+        found = [c for c in found if c in home]
         seen = {home[found[0]]} if found else set()
         for other in found[1:]:
             if home[other] not in seen:
                 seen.add(home[other])
                 edges.append(Edge(found[0], other, names[device_id], "route"))
-    return View("l3", place(list(boxes.values()), edges, t("map.more"), "/nodes"),
-                t("map.count.l3", networks=len(boxes), hosts=len(cards)), [], [])
+    return View("l3", place(drawn if len(boxes) > MAX_NETWORKS else list(boxes.values()),
+                            edges, t("map.more"), "/nodes"),
+                t("map.count.l3", networks=len(boxes), hosts=len(cards))
+                + (" · " + t("map.drawn", count=MAX_NETWORKS) if len(boxes) > MAX_NETWORKS
+                   else ""), [], [])
 
 
 # --------------------------------------------------------------------------- applications

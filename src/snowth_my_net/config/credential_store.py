@@ -85,7 +85,7 @@ def ranges_of(loaded) -> list:
     return features.base_of(loaded)["allowed"]
 
 
-def _limits(loaded, base: CredentialCfg | None, cred: CredentialCfg, own: list) -> list | None:
+def _limits(loaded, base: CredentialCfg | None, cred: CredentialCfg, item: dict) -> list | None:
     """Where a secret of the file may go once the Features page added ranges; ``None``: no limit.
 
     A credential the file gives no scope may go wherever the file lets the tool go. Ranges added
@@ -93,9 +93,14 @@ def _limits(loaded, base: CredentialCfg | None, cred: CredentialCfg, own: list) 
     the file names, whatever scope the interface gave it since. This is not a scope: such a
     credential is still never tried on a neighbour.
     """
-    if base is None or base.scope or set(needed(cred)) <= set(own):
-        return None                          # limited by its own scope, or typed here
-    limits = [n for n in ranges_of(loaded) if n]
+    if set(needed(cred)) <= set(item.get("own") or []) or base is None:
+        if cred.scope or item.get("within") != []:
+            return None                      # typed here: limited by its own scope
+        limits = []                          # typed when no range was allowed
+    elif base.scope:
+        return None                          # never wider than the file's scope (_build)
+    else:
+        limits = [n for n in ranges_of(loaded) if n]
     if all(limits and within([n], limits) for n in loaded.cfg.discovery.allowed if n):
         return None
     named = [d.address for d in loaded.cfg.devices if d.address.num_addresses == 1]
@@ -172,15 +177,15 @@ def apply(loaded) -> None:
         loaded.cfg.credentials, loaded.credential_limits = list(base), {}
         return
     known = {c.name: c for c in base}
-    merged, own = dict(known), {}
+    merged, used = dict(known), {}
     for item in _read(loaded.paths.state_dir):
         try:
             merged[item["name"]] = _build(loaded.paths.state_dir, item, known.get(item["name"]),
                                           ranges_of(loaded))
-            own[item["name"]] = item.get("own") or []
+            used[item["name"]] = item
         except CredentialError as exc:       # one that is broken never stops the others
             log.warning("SNMP credential %r of the interface is ignored (%s)", item["name"], exc)
-    limits = {name: _limits(loaded, known.get(name), cred, own.get(name, []))
+    limits = {name: _limits(loaded, known.get(name), cred, used.get(name, {}))
               for name, cred in merged.items()}
     loaded.credential_limits = {name: nets for name, nets in limits.items() if nets is not None}
     loaded.cfg.credentials = list(merged.values())

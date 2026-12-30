@@ -1879,6 +1879,7 @@ WEB = {
     "map.no_app_help": ("give one on the Services page", "à donner sur la page Services"),
     "map.count.l3": ("{networks} network(s) · {hosts} address(es)",
                      "{networks} réseau(x) · {hosts} adresse(s)"),
+    "map.drawn": ("the {count} fullest are drawn", "les {count} plus fournis sont dessinés"),
     "map.count.apps": ("{apps} application(s) · {services} service(s)",
                        "{apps} application(s) · {services} service(s)"),
     "map.count.hosts": ("{hosts} host(s) · {guests} guest(s)",

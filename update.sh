@@ -16,9 +16,6 @@ say() { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
 die() { printf 'update: %s\n' "$*" >&2; exit 1; }
 
-IMAGE="snowth_my_net:${SNOWTH_VERSION:-latest}"
-NGINX="snowth_my_net-nginx:${SNOWTH_VERSION:-latest}"
-
 # The checks and the exchange of files run in a throwaway container without any capability;
 # with $NETWORK=none except to fetch. $1: the image; the rest: arguments of 'update'.
 tool() {
@@ -55,10 +52,11 @@ copy_data() {
             [ -f /from/state.sqlite ]
             for f in $files; do
                 [ ! -L "/from/$f" ]
-                rm -f "/to/$f.copy"
+                rm -rf "/to/$f.copy"
+                [ ! -e "/from/$f" ] || [ -f "/from/$f" ]      # a pipe would wait for ever
                 [ ! -e "/from/$f" ] || cp -p "/from/$f" "/to/$f.copy"
             done                          # everything is there: only now is the old one touched
-            for f in $files; do rm -f "/to/$f"; done
+            for f in $files; do rm -rf "/to/$f"; done
             for f in $files; do [ ! -e "/to/$f.copy" ] || mv "/to/$f.copy" "/to/$f"; done'
 }
 
@@ -74,7 +72,7 @@ go_back() {
     docker compose stop web snowth nginx >/dev/null 2>&1 || true
     tool "${IMAGE%:*}:previous" --rollback
     images_back
-    data_back
+    data_back || say "the data could not be put back: the copy is in .update/data"
     rm -rf .update/previous            # the version just refused is not one to go back to
     docker compose up -d --force-recreate
     answers || die "the previous version does not answer either: docker compose logs"
@@ -89,11 +87,20 @@ main() {
         *) die "usage: ./update.sh [--check | --from FOLDER | --rollback]" ;;
     esac
     [ -f .env ] || die "nothing is installed here: run ./install.sh first"
+    # The tag Compose gives the images: the environment first, then .env.
+    TAG=${SNOWTH_VERSION:-$(sed -n "s/^SNOWTH_VERSION=[\"']\{0,1\}\([A-Za-z0-9_.-]*\).*/\1/p" .env |
+        tail -n 1)}
+    IMAGE="snowth_my_net:${TAG:-latest}"
+    NGINX="snowth_my_net-nginx:${TAG:-latest}"
     OWNER=$(sed -n 's/^SNOWTH_UID=\([0-9]*\)$/\1/p' .env):$(sed -n 's/^SNOWTH_GID=\([0-9]*\)$/\1/p' .env)
     case "$OWNER" in :* | *:) OWNER=10001:10001 ;; esac
     [ "$(id -u)" -eq 0 ] || [ "$(id -u)" = "${OWNER%:*}" ] ||
         die "run it as the user who installed snowth (uid ${OWNER%:*}), or as root"
     docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE: run ./install.sh first"
+    if [ -f .update/swapping ]; then
+        say "the last update was cut short: the files of the version that runs come back"
+        tool "$IMAGE" --repair
+    fi
 
     if [ "${1:-}" = --check ]; then
         NETWORK=bridge tool "$IMAGE" --check

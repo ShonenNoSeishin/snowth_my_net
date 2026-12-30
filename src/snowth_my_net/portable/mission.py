@@ -171,7 +171,8 @@ def accept(files: dict[str, bytes]) -> dict[str, bytes]:
         values = json.loads(files["secrets.json"])
         data = yaml.safe_load(files["config.yml"])
         language = data["general"].get("language", "fr")
-        unknown = set(data) - {"version", "general", "credentials", "discovery", "web", "schedule"}
+        unknown = set(data) - {"version", "general", "credentials", "discovery", "web", "schedule",
+                               "services", "names"}
         if unknown:
             raise refuse(", ".join(sorted(map(str, unknown)))[:60])
         for name, value in values.items():
@@ -187,6 +188,12 @@ def accept(files: dict[str, bytes]) -> dict[str, bytes]:
         data |= _ours()
         data["general"]["language"] = language if language in ("fr", "en") else "fr"
         data["schedule"] = {"collect": str(data["schedule"]["collect"]), "export_push": None}
+        if "services" in data:                # two choices of the form, and nothing else of them:
+            data["services"] = {"enabled": data["services"].get("enabled") is True}
+        if "names" in data:                   # a definitions file is a path of this computer
+            data["names"] = {"probe": [p for p in ("netbios", "llmnr", "mdns")
+                                       if p in (data["names"].get("probe") or [])],
+                             "networks": [str(n) for n in data["discovery"].get("allowed") or []]}
         parse_config_text(yaml.safe_dump(data), "mission")
     except (KeyError, TypeError, AttributeError, ValueError, yaml.YAMLError, ConfigError) as exc:
         raise MissionError(f"its configuration cannot be read ({type(exc).__name__})") from None

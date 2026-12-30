@@ -167,3 +167,21 @@ def test_a_box_keeps_what_matters_and_nothing_overlaps():
                 or b.y + b.h <= a.y
         for card in a.cards:
             assert a.x < card.x and card.x + 156 < a.x + a.w and card.y + 42 < a.y + a.h
+
+
+def test_a_router_with_thousands_of_networks_does_not_hold_the_page(site):
+    import time
+    from ipaddress import ip_address as ip
+
+    with closing(site.state()) as repo:
+        path = repo.conn.execute("PRAGMA database_list").fetchone()[2]
+        device = repo.conn.execute("SELECT id FROM devices LIMIT 1").fetchone()[0]
+    import sqlite3
+
+    with sqlite3.connect(path) as conn:
+        conn.executemany("INSERT INTO device_addresses(device_id, address, prefix_len) "
+                         "VALUES (?, ?, 30)",
+                         [(device, str(ip("100.64.0.1") + 4 * i)) for i in range(5000)])
+    began = time.monotonic()
+    found = view(site, "l3")
+    assert time.monotonic() - began < 3 and len(found.drawing.boxes) == mapviews.MAX_NETWORKS

@@ -41,7 +41,10 @@ else
 fi
 
 PORT=${SNOWTH_SETUP_PORT:-8765}
-IMAGE="snowth_my_net:${SNOWTH_VERSION:-latest}"
+# The tag Compose gives the image: the environment first, then .env.
+TAG=${SNOWTH_VERSION:-$(sed -n "s/^SNOWTH_VERSION=[\"']\{0,1\}\([A-Za-z0-9_.-]*\).*/\1/p" .env 2>/dev/null |
+    tail -n 1)}
+IMAGE="snowth_my_net:${TAG:-latest}"
 LANGUAGE=fr
 case "${LANG:-}" in en*|C|POSIX) LANGUAGE=en ;; esac
 

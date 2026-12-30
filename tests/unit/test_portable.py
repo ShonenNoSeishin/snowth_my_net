@@ -479,3 +479,33 @@ def test_the_lock_file_pins_every_library_by_hash():
         if "registry" in package["source"]:
             files = [*package.get("wheels", []), *filter(None, [package.get("sdist")])]
             assert files and all(f["hash"].startswith("sha256:") for f in files)
+
+
+@pytest.mark.parametrize("option", ["services", "names", "port_scan", "follow"])
+def test_a_mission_opens_again_whatever_was_chosen_in_the_form(tmp_path, option):
+    form = good_form(cred0_community=SECRET, admin_password=PASSWORD, admin_password2=PASSWORD)
+    plan, errors = planning.read_form({**form, "mode": ["portable"], option: ["on"]},
+                                      Translator("en"))
+    assert errors == {}
+    missions.Mission.create(tmp_path, "M", PASSWORD, plan).close()
+    again = missions.Mission.open(tmp_path, "M", PASSWORD)
+    text = (again.workdir / "config.yml").read_text()
+    again.close()
+    if option in ("services", "names"):
+        assert f"{option}:" in text
+
+
+def test_a_mission_brings_only_the_two_choices_of_the_form(tmp_path):
+    import yaml
+
+    plan, _ = planning.read_form({**good_form(cred0_community=SECRET, admin_password=PASSWORD,
+                                              admin_password2=PASSWORD), "mode": ["portable"]},
+                                 Translator("en"))
+    files = missions.contents(plan)
+    data = yaml.safe_load(files["config.yml"])
+    data["services"] = {"enabled": True, "definitions": ["/etc/passwd"], "rate": 99999}
+    data["names"] = {"probe": ["mdns", "evil"], "networks": ["0.0.0.0/0"]}
+    files["config.yml"] = yaml.safe_dump(data).encode()
+    kept = yaml.safe_load(missions.accept(files)["config.yml"])
+    assert kept["services"] == {"enabled": True}
+    assert kept["names"] == {"probe": ["mdns"], "networks": kept["discovery"]["allowed"]}

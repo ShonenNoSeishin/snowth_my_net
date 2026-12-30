@@ -6,6 +6,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import shutil
 import stat
 import subprocess
@@ -318,3 +319,51 @@ def test_the_release_tool_makes_what_an_installation_accepts(tmp_path, monkeypat
         tool.keygen(path, "a long passphrase")
     with pytest.raises(SystemExit):
         tool.keygen(ROOT / "key.pem", "a long passphrase")
+
+
+@pytest.mark.parametrize("cut_at", range(1, 11))
+def test_a_server_update_cut_short_is_repaired(place, tmp_path, monkeypatch, cut_at):
+    (place / "update.sh").write_text("old")
+    before = everything(place)
+    content = files("0.2.0") | {"update.sh": "new"}
+    content.pop("snowth-portable.sh")
+    updates.prepare(place, "server", release(tmp_path / "r", data=archive(content)), KEYS,
+                    "0.1.0")
+    real, calls = updates._move, []
+
+    def cut(source, target):
+        calls.append(source)
+        if len(calls) == cut_at:
+            raise KeyboardInterrupt
+        real(source, target)
+
+    monkeypatch.setattr(updates, "_move", cut)
+    with pytest.raises(KeyboardInterrupt):
+        updates.swap(place, "server")
+    assert (place / "update.sh").exists() or cut_at == 10
+    monkeypatch.setattr(updates, "_move", real)
+    assert updates.repair(place, "server") == "0.1.0"
+    after = {k: v for k, v in everything(place).items() if ".update" not in k}
+    assert after == before and updates.previous_version(place, "server") == ""
+
+
+@pytest.mark.skipif(not shutil.which("sh"), reason="needs a shell")
+def test_the_server_script_uses_the_tag_compose_uses(tmp_path):
+    """Going back must put the image that runs under the name Compose starts."""
+    (tmp_path / "update.sh").write_text((ROOT / "update.sh").read_text())
+    (tmp_path / "bin").mkdir()
+    docker = tmp_path / "bin" / "docker"
+    docker.write_text('#!/bin/sh\necho "$@" >> "$LOG"\n')
+    docker.chmod(0o755)
+    for line, shell, tag in (("", "", "latest"), ("SNOWTH_VERSION=0.1.0", "", "0.1.0"),
+                             ("SNOWTH_VERSION='0.1.0'", "", "0.1.0"),
+                             ("SNOWTH_VERSION=0.1.0", "0.9", "0.9")):
+        log = tmp_path / "log"
+        log.unlink(missing_ok=True)
+        (tmp_path / ".env").write_text(f"SNOWTH_UID={os.getuid()}\nSNOWTH_GID=1\n{line}\n")
+        done = subprocess.run(["sh", "update.sh", "--check"], cwd=tmp_path, capture_output=True,
+                              text=True, timeout=20, env={
+                                  "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "LOG": str(log),
+                                  "SNOWTH_VERSION": shell})
+        assert done.returncode == 0, done.stderr
+        assert f"image inspect snowth_my_net:{tag}\n" in log.read_text()

@@ -232,3 +232,14 @@ def test_names_are_never_asked_everywhere(tmp_path):
     assert caught.value.key == "ranges"
     features.path_of(loaded).write_text('{"names": true}')
     assert load_config(loaded.paths.config_file).cfg.names.probe == []
+
+
+def test_a_secret_typed_while_no_range_was_allowed_does_not_follow_later_ones(tmp_path):
+    loaded = rewritten(tmp_path, "[192.0.2.0/24, 10.1.50.0/24]", "[]")
+    credential_store.save(loaded, True, "typed", "2c", "", {"community": "typed-just-now"})
+    assert "typed" in tried(load_config(loaded.paths.config_file), "192.0.2.1")
+    features.set_allowed(loaded, "203.0.113.0/24")
+    again = load_config(loaded.paths.config_file)
+    assert "typed" not in tried(again, "203.0.113.66") and "typed" in page._waiting(again)
+    seed = str(again.cfg.discovery.seeds[0])
+    assert "typed" in tried(again, seed)

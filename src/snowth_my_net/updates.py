@@ -50,7 +50,7 @@ COMMON = ("src", "pyproject.toml", "uv.lock", "README.md", "README.fr.md", "LICE
 ENTRIES = {
     "portable": (*COMMON, "snowth-portable.cmd", "snowth-portable.ps1", "snowth-portable.sh"),
     "server": (*COMMON, "docker", "nginx", "examples", "compose.yml", "Dockerfile", "install.sh",
-               "update.sh", ".env.example", ".dockerignore")}
+               ".env.example", ".dockerignore", "update.sh")}        # the last: it repairs
 NEEDED = ("src", "pyproject.toml", "uv.lock")
 VERSION = re.compile(r"(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})")
 MAX_MANIFEST, MAX_ARCHIVE = 64 * 1024, 64 * 1024 * 1024
@@ -292,6 +292,14 @@ def restore(root: Path, edition: str) -> None:
             _remove(root / name)
             _move(previous / name, root / name)
     (work / "swapping").unlink(missing_ok=True)
+
+
+def repair(root: Path, edition: str) -> str:
+    """The version in place, once an exchange cut short is undone."""
+    if (work_folder(root, edition) / "swapping").exists():
+        restore(root, edition)
+        shutil.rmtree(work_folder(root, edition) / "previous", ignore_errors=True)
+    return _version_in(root)
 
 
 def _remove(path: Path) -> None:

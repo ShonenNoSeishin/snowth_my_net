@@ -1351,6 +1351,8 @@ def cmd_update(args: argparse.Namespace) -> int:
     try:
         if args.do == "rollback":
             out(f"version {updates.rollback(root, args.edition)} is back in place")
+        elif args.do == "repair":
+            out(f"version {updates.repair(root, args.edition)} is in place")
         elif args.do == "swap":
             out(f"version {updates.swap(root, args.edition)} is in place")
         elif args.do == "prepare":
@@ -2195,6 +2197,7 @@ def build_parser() -> argparse.ArgumentParser:
                        ("prepare", "fetch it, check its signature, unpack it aside"),
                        ("swap", "put the prepared version in place, keep the previous one"),
                        ("rollback", "put the previous version back"),
+                       ("repair", "undo an exchange of versions that was cut short"),
                        ("state", "bring the database to the format of this version")):
         action.add_argument(f"--{name}", dest="do", action="store_const", const=name, help=text)
     p.set_defaults(func=cmd_update)
