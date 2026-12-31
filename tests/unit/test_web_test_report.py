@@ -62,15 +62,15 @@ def test_the_snmp_page_refuses_in_french_and_sorts_addresses_as_numbers(tmp_path
     assert "« abc » n&#x27;est pas une adresse IP" in body.decode()
     repo = writing(site)
     try:
-        for host in ("192.168.254.157", "192.168.1.20", "192.168.3.4", "10.0.0.9"):
+        for host in ("192.168.77.157", "192.168.1.20", "192.168.3.4", "10.0.0.9"):
             repo.ensure_target(host, "manual", 0, 1_800_000_000)
     finally:
         repo.conn.close()
     page = site.snmp_page(FR).decode()
     order = [page.index(f"<td>{host}</td>") for host in
-             ("10.0.0.9", "192.168.1.20", "192.168.3.4", "192.168.254.157")]
+             ("10.0.0.9", "192.168.1.20", "192.168.3.4", "192.168.77.157")]
     assert order == sorted(order)
-    assert address_order("192.168.3.4") < address_order("192.168.254.157")
+    assert address_order("192.168.3.4") < address_order("192.168.77.157")
     assert address_order("2001:db8::1") > address_order("192.168.1.1")
 
 

@@ -8,6 +8,7 @@ import os
 import re
 import threading
 import urllib.parse
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -40,6 +41,11 @@ def make(root: Path, name: str = "Site 42") -> missions.Mission:
     return missions.Mission.create(root, name, PASSWORD, plan)
 
 
+def private(path: Path) -> bool:
+    """For its owner only; Windows has no such mode, the folder of the account does it there."""
+    return os.name == "nt" or path.stat().st_mode & 0o077 == 0
+
+
 def holds(folder: Path, text: str) -> list[Path]:
     return [p for p in folder.rglob("*") if p.is_file() and text.encode() in p.read_bytes()]
 
@@ -53,7 +59,7 @@ def test_the_vault_gives_back_what_it_was_given_and_shows_nothing(tmp_path):
     vault.save(files)
     first = vault.path.read_bytes()
     assert SECRET.encode() not in first and b"config.yml" not in first
-    assert vault.path.stat().st_mode & 0o077 == 0
+    assert private(vault.path)
     vault.save(files)
     assert vault.path.read_bytes() != first                       # a new nonce every time
     again, found = Vault.open(vault.path, PASSWORD)
@@ -108,7 +114,7 @@ def test_the_snmp_secrets_are_never_written_in_clear(tmp_path):
         assert "community_env" in (mission.workdir / "config.yml").read_text()
         name = next(iter(mission.variables))
         assert os.environ[name] == SECRET                          # for the commands it starts
-        assert mission.workdir.stat().st_mode & 0o077 == 0
+        assert private(mission.workdir)
     finally:
         mission.close()
     assert name not in os.environ and missions.PASSWORD_ENV not in os.environ
@@ -236,7 +242,7 @@ def test_the_door_is_elsewhere_when_the_folder_keeps_nothing_private(tmp_path, m
     launcher = Launcher(tmp_path)
     missions.folder(tmp_path).mkdir()
     door = launcher.make_door()
-    assert not door.is_relative_to(tmp_path / "missions") and door.stat().st_mode & 0o077 == 0
+    assert not door.is_relative_to(tmp_path / "missions") and private(door)
     assert not list(missions.folder(tmp_path).iterdir())
     launcher.shut_door()
     assert not door.parent.exists()
@@ -319,8 +325,8 @@ def test_the_token_is_not_an_argument_of_the_browser(tmp_path, monkeypatch):
 
     def browser(address):
         opened.append(address)
-        door = Path(urllib.parse.unquote(urllib.parse.urlparse(address).path))
-        assert door.stat().st_mode & 0o077 == 0 and out.getvalue().split("?t=")[1][:20] not in (
+        door = Path(urllib.request.url2pathname(urllib.parse.urlparse(address).path))
+        assert private(door) and out.getvalue().split("?t=")[1][:20] not in (
             door.read_text())
         link = re.search(r"url=(http://[^\"]+)", door.read_text()).group(1)
         parsed = urllib.parse.urlparse(link)

@@ -40,7 +40,7 @@ log = get_logger("update")
 # The public keys a release may be signed with (base64, 32 bytes), made by 'tools/release.py
 # keygen'. Two at a time to change one. There is no setting for this: a program that lets its
 # configuration name the key accepts anybody's update.
-KEYS: tuple[str, ...] = ()
+KEYS: tuple[str, ...] = ("xVchCvWcDYBErPMcc+dHP6LSbq9ww5Fxa3nc4TdwLso=",)
 SOURCE = "https://github.com/ShonenNoSeishin/snowth_my_net/releases/latest/download"
 CONTEXT = b"snowth_my_net release manifest v1\n"      # what else the key signs is not a release
 MANIFEST, SIGNATURE = "manifest.json", "manifest.sig"

@@ -193,7 +193,7 @@ def test_a_file_in_use_brings_everything_back(place, tmp_path, monkeypatch, fail
     assert after == before
 
 
-@pytest.mark.skipif(not shutil.which("sh"), reason="needs a shell")
+@pytest.mark.skipif(os.name == "nt", reason="needs a POSIX system")
 @pytest.mark.parametrize("cut_at", range(1, 11))
 def test_the_start_script_repairs_an_exchange_cut_short(place, tmp_path, monkeypatch, cut_at):
     script = (ROOT / "snowth-portable.sh").read_text()
@@ -313,7 +313,8 @@ def test_the_release_tool_makes_what_an_installation_accepts(tmp_path, monkeypat
     assert "compose.yml" in names and not [n for n in names if n.startswith(("tests", ".claude"))]
     path = tmp_path / "keys" / "key.pem"
     first = tool.keygen(path, "a long passphrase")
-    assert len(base64.b64decode(first)) == 32 and path.stat().st_mode & 0o077 == 0
+    assert len(base64.b64decode(first)) == 32 and (
+        os.name == "nt" or path.stat().st_mode & 0o077 == 0)
     assert b"ENCRYPTED" in path.read_bytes()
     with pytest.raises(FileExistsError):
         tool.keygen(path, "a long passphrase")
@@ -347,7 +348,7 @@ def test_a_server_update_cut_short_is_repaired(place, tmp_path, monkeypatch, cut
     assert after == before and updates.previous_version(place, "server") == ""
 
 
-@pytest.mark.skipif(not shutil.which("sh"), reason="needs a shell")
+@pytest.mark.skipif(os.name == "nt", reason="needs a POSIX system")
 def test_the_server_script_uses_the_tag_compose_uses(tmp_path):
     """Going back must put the image that runs under the name Compose starts."""
     (tmp_path / "update.sh").write_text((ROOT / "update.sh").read_text())

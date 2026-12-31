@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: The uv of the portable edition
@@ -28,5 +28,5 @@ jobs:
         run: uv run --frozen pytest -q
         if: runner.os == 'Linux'
       - name: Windows, what the portable edition runs
-        run: uv run --frozen pytest -q tests/unit/test_updates.py tests/unit/test_portable.py tests/unit/test_setup.py
+        run: uv run --frozen pytest -q tests/unit/test_updates.py tests/unit/test_portable.py
         if: runner.os == 'Windows'
