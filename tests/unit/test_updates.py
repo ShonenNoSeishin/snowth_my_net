@@ -226,6 +226,7 @@ def test_the_start_script_repairs_an_exchange_cut_short(place, tmp_path, monkeyp
     assert after == before
 
 
+@pytest.mark.skipif(os.name == "nt", reason="needs a POSIX system")
 def test_the_start_script_goes_back_when_asked(place, tmp_path):
     script = (ROOT / "snowth-portable.sh").read_text()
     head = script[:script.index('UV="$BOX/uv-')] + "echo started\n"
